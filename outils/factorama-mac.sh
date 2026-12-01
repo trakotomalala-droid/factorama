@@ -38,6 +38,9 @@ stop_server() {
 
 install() {
   title "Installation de FACTORAMA sur ce Mac"
+  # Une seule autorisation macOS suffit : on retire la « quarantaine » des autres fichiers du dossier.
+  xattr -dr com.apple.quarantine "$ROOT" 2>/dev/null
+  chmod +x "$ROOT"/outils/*.sh "$ROOT"/"Pour Mac"/*.command "$ROOT"/*.sh 2>/dev/null
   say "1/4  Node.js (le moteur de FACTORAMA)..."
   if ! node_ok; then
     say "Node.js n'est pas encore installé. La page de téléchargement va s'ouvrir :"

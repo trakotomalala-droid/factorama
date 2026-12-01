@@ -86,11 +86,19 @@ Fermez sa fenêtre pour l'arrêter.
 
 Même principe, avec les fichiers du dossier **`Pour Mac`** :
 
-1. Décompressez le zip dans votre dossier personnel (par exemple `/Users/vous/FACTORAMA`).
-2. Dans `Pour Mac`, faites **clic droit → Ouvrir** sur `INSTALLER-FACTORAMA.command`, puis **Ouvrir** (la première fois seulement, macOS demande confirmation).
-3. Si Node.js manque, la page de téléchargement s'ouvre : prenez **« macOS Installer (.pkg) »**, installez-le, puis relancez l'installateur.
-4. Le Mac peut demander votre mot de passe (pour la mise en veille) et d'**autoriser les connexions entrantes** pour « node » : acceptez.
-5. L'adresse pour l'équipe ressemble à `http://nom-du-mac.local:8080`.
+1. Décompressez le zip dans votre dossier personnel (par exemple `/Users/vous/FACTORAMA`), pas dans Téléchargements.
+2. Dans `Pour Mac`, double-cliquez sur **`INSTALLER-FACTORAMA.command`**.
+3. La première fois, macOS affiche **« Apple n'a pas pu confirmer que… ne contenait pas de logiciel malveillant »**.
+   C'est normal : FACTORAMA est fait maison, il n'est pas enregistré auprès d'Apple. Cliquez sur **Terminé** (surtout pas « Placer dans la corbeille »), puis :
+   1. Menu Pomme  → **Réglages Système** → **Confidentialité et sécurité**.
+   2. Descendez jusqu'à la rubrique **Sécurité** : une ligne indique que « INSTALLER-FACTORAMA.command » a été bloqué.
+      Cliquez sur **Ouvrir quand même**, puis tapez votre mot de passe du Mac (ou Touch ID).
+   3. Double-cliquez de nouveau sur `INSTALLER-FACTORAMA.command` et choisissez **Ouvrir quand même** dans la fenêtre qui apparaît.
+4. **C'est la seule fois.** L'installateur débloque lui-même tous les autres fichiers du dossier (Démarrer, Arrêter, Mettre à jour, Démo) :
+   ils s'ouvriront ensuite d'un simple double-clic.
+5. Si Node.js manque, la page de téléchargement s'ouvre : prenez **« macOS Installer (.pkg) »**, installez-le, puis relancez l'installateur.
+6. Le Mac peut demander votre mot de passe (pour la mise en veille) et d'**autoriser les connexions entrantes** pour « node » : acceptez.
+7. L'adresse pour l'équipe ressemble à `http://nom-du-mac.local:8080`.
 
 ## Étape 9. Les mises à jour
 
