@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { TYPES } from '../lib/constants.js';
-import { greeting } from '../lib/utils.js';
-import { OralButton } from '../components/BriefDrawer.jsx';
-import { Avatar, Due, TypeTags } from '../components/ui.jsx';
+import { dossierLabel, fmtMinutes, greeting, isDone } from '../lib/utils.js';
+import { Agenda, OralTag } from '../components/Planning.jsx';
+import { ProjectTimer } from '../components/Sidebar.jsx';
+import { Avatar, Due, Icon, TypeTags } from '../components/ui.jsx';
 
 const COLS = [
   ['envoye', 'À démarrer'],
   ['en_cours', 'En cours'],
   ['relecture', 'En relecture'],
-  ['livre', 'Livrés'],
+  ['livre', 'Livrés et terminés'],
 ];
 
 export default function CreaBoard() {
@@ -34,29 +35,38 @@ export default function CreaBoard() {
           {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
         </select>
       </div>
+      <div className="card card-pad stack" style={{ gap: 10 }}>
+        <div className="spread"><h2>Mon planning</h2><span className="small faint">Briefs oraux, tâches et deadlines des 3 prochaines semaines</span></div>
+        <Agenda userId={me.id} />
+      </div>
       <div className="board-wrap">
         <div className="board">
           {COLS.map(([status, label]) => {
-            let items = mine.filter((b) => b.status === status).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
+            const inCol = (b) => (status === 'livre' ? isDone(b) : b.status === status);
+            let items = mine.filter(inCol).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
             const hidden = status === 'livre' ? Math.max(0, items.length - 8) : 0;
-            if (hidden) items = [...items].sort((a, b) => (b.validated_at || '').localeCompare(a.validated_at || '')).slice(0, 8);
+            if (hidden) items = [...items].sort((a, b) => (b.finished_at || b.validated_at || '').localeCompare(a.finished_at || a.validated_at || '')).slice(0, 8);
             return (
               <section key={status} className="col" aria-label={label}>
-                <div className="col-head"><h3>{label}</h3><span className="count num">{mine.filter((b) => b.status === status).length}</span></div>
+                <div className="col-head"><h3>{label}</h3><span className="count num">{mine.filter(inCol).length}</span></div>
                 {items.map((b) => {
                   const com = people(b.created_by);
                   const live = running?.brief_id === b.id;
+                  const spent = (b.time_summary || []).filter((t) => t.user_id === me.id).reduce((x, t) => x + (t.minutes || 0), 0);
+                  const tasks = (b.tasks || []).filter((t) => !t.assignee_id || t.assignee_id === me.id);
+                  const tDone = tasks.filter((t) => t.done_at).length;
                   return (
                     <div key={b.id} className={`kcard ${b.priority === 'urgente' && status !== 'livre' ? 'urgent' : ''} ${live ? 'live' : ''}`}>
                       <button type="button" className="open-zone" onClick={() => open(b.id)}>
-                        <span className="client">{clientName(b.client_id)} · B-{b.number}{b.version > 1 ? ` · V${b.version}` : ''}{live && <span className="live-tag"> · <span className="rec inline" style={{ margin: '0 4px 0 0' }} />chrono</span>}</span>
+                        <span className="client">{clientName(b.client_id)} · {dossierLabel(b)}{b.version > 1 ? ` · V${b.version}` : ''}{live && <span className="live-tag"> · <span className="rec inline" style={{ margin: '0 4px 0 0' }} />chrono</span>}</span>
                         <span className="title">{b.project_name}</span>
-                        <TypeTags types={b.types} />
-                        {b.deliverables?.length > 0 && <span className="small faint">{b.deliverables.reduce((s, x) => s + (Number(x.qty) || 1), 0)} livrable(s)</span>}
+                        <TypeTags types={b.types} kind={b.kind} />
+                        {tasks.length > 0 && <span className="small faint"><Icon name="check" size={11} /> {tDone}/{tasks.length} tâche{tasks.length > 1 ? 's' : ''}{spent ? ` · ${fmtMinutes(spent)} passées` : ''}</span>}
+                        {!tasks.length && spent > 0 && <span className="small faint"><Icon name="clock" size={11} /> {fmtMinutes(spent)} passées</span>}
                       </button>
-                      {status !== 'livre' && status !== 'relecture' && <OralButton brief={b} small />}
+                      {status !== 'livre' && <div className="row kc-actions" style={{ gap: 6, flexWrap: 'wrap' }}><OralTag b={b} />{['envoye', 'en_cours'].includes(status) && <ProjectTimer brief={b} small />}</div>}
                       <div className="foot">
-                        <Due date={b.deadline} done={status === 'livre'} />
+                        <Due date={b.deadline} done={isDone(b)} />
                         <span className="row" title={`Brief de ${com?.full_name || ''}`}><Avatar person={com} small /></span>
                       </div>
                     </div>

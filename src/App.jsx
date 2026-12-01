@@ -38,6 +38,7 @@ export default function App() {
   const [data, setData] = useState(EMPTY);
   const [view, setView] = useState(null);
   const [seed, setSeed] = useState(null);
+  const [navTick, setNavTick] = useState(0);
   const [openId, setOpenId] = useState(null);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState(null);
@@ -115,7 +116,7 @@ export default function App() {
 
   const ctx = useMemo(() => ({
     me, data, people, clientName, reload, view, prefs,
-    go: (v, s = null) => { setSeed(s); setView(v); setOpenId(null); setShowNotifs(false); window.scrollTo({ top: 0 }); },
+    go: (v, s = null) => { setSeed(s); setView(v); setNavTick((n) => n + 1); setOpenId(null); setShowNotifs(false); window.scrollTo({ top: 0 }); },
     open: (id) => { setOpenId(id); setShowNotifs(false); },
     toast: showToast,
     celebrate: (text, mood = 'succes', party = false) => {
@@ -147,7 +148,7 @@ export default function App() {
   if (!me) return null;
 
   const pages = {
-    dash: <ComDashboard />, new: <NewBrief seed={seed} key={JSON.stringify(seed)} />, clients: <Clients />,
+    dash: <ComDashboard />, new: <NewBrief seed={seed} tick={navTick} key={JSON.stringify(seed)} />, clients: <Clients />,
     board: <CreaBoard />, folders: <Folders />,
     chat: <Chat seed={seed} />, time: <TimeView seed={seed} />, team: <Team />, me: <Profile />,
     pilotage: <Pilotage />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { download } from '../lib/browser.js';
 import { TYPES } from '../lib/constants.js';
-import { ACTION_LABEL } from './Pilotage.jsx';
+import { ACTION_LABEL } from '../lib/activity.js';
 import { entryMinutes, fmtMinutes, hoursDecimal, localISO, toCSV } from '../lib/utils.js';
 import { Avatar, Btn, Icon } from '../components/ui.jsx';
 
@@ -34,9 +34,10 @@ export default function MonthlyReport() {
   const r = useMemo(() => {
     const created = data.briefs.filter((b) => inM(b.created_at));
     const sent = data.briefs.filter((b) => inM(b.sent_at));
-    const validated = data.briefs.filter((b) => inM(b.validated_at));
-    const onTime = validated.filter((b) => !b.deadline || localISO(new Date(b.validated_at)) <= b.deadline);
-    const turn = validated.filter((b) => b.sent_at).map((b) => days(b.sent_at, b.validated_at));
+    const doneAt = (b) => b.validated_at || b.finished_at;
+    const validated = data.briefs.filter((b) => inM(doneAt(b)));
+    const onTime = validated.filter((b) => !b.deadline || localISO(new Date(doneAt(b))) <= b.deadline);
+    const turn = validated.filter((b) => b.sent_at).map((b) => days(b.sent_at, doneAt(b)));
     const act = data.activity.filter((a) => inM(a.created_at));
     const time = data.time.filter((t) => t.day.slice(0, 7) === month);
     const mins = (f) => time.filter(f).reduce((s, t) => s + entryMinutes(t), 0);
@@ -47,13 +48,13 @@ export default function MonthlyReport() {
     const com = users.filter((u) => u.role !== 'crea').map((u) => {
       const v = validated.filter((b) => b.created_by === u.id);
       return { u, row: [created.filter((b) => b.created_by === u.id).length, sent.filter((b) => b.created_by === u.id).length, v.length,
-        count('retouche', (a) => a.user_id === u.id), count('brief_oral_demande', (a) => briefOf(a.brief_id)?.created_by === u.id), pct(v.filter((b) => onTime.includes(b)).length, v.length), fmtMinutes(mins((t) => t.user_id === u.id))] };
+        count('retouche', (a) => a.user_id === u.id), count('brief_oral_fait', (a) => briefOf(a.brief_id)?.created_by === u.id), pct(v.filter((b) => onTime.includes(b)).length, v.length), fmtMinutes(mins((t) => t.user_id === u.id))] };
     }).filter((x) => x.row.slice(0, 5).some((n) => n) || x.u.role === 'commercial');
 
     const crea = users.filter((u) => u.role !== 'commercial').map((u) => {
       const v = validated.filter((b) => b.assignees.includes(u.id));
       return { u, row: [sent.filter((b) => b.assignees.includes(u.id)).length, count('livraison', (a) => a.user_id === u.id), v.length, pct(v.filter((b) => onTime.includes(b)).length, v.length),
-        count('retouche', (a) => briefOf(a.brief_id)?.assignees.includes(u.id)), count('brief_oral_demande', (a) => a.user_id === u.id), fmtMinutes(mins((t) => t.user_id === u.id)), hoursDecimal(mins((t) => t.user_id === u.id && t.brief_id))] };
+        count('retouche', (a) => briefOf(a.brief_id)?.assignees.includes(u.id)), count('brief_oral_fait', (a) => briefOf(a.brief_id)?.assignees.includes(u.id)), fmtMinutes(mins((t) => t.user_id === u.id)), hoursDecimal(mins((t) => t.user_id === u.id && t.brief_id))] };
     }).filter((x) => x.u.role === 'crea' || x.row.slice(0, 3).some((n) => n));
 
     const clientIds = [...new Set([...created.map((b) => b.client_id), ...validated.map((b) => b.client_id), ...time.map((t) => briefOf(t.brief_id)?.client_id).filter(Boolean)])];
@@ -63,17 +64,17 @@ export default function MonthlyReport() {
     const activities = Object.entries(time.reduce((a, t) => { a[t.activity] = (a[t.activity] || 0) + entryMinutes(t); return a; }, {})).sort((a, b) => b[1] - a[1]);
     const totalMin = mins(() => true);
     const projectMin = mins((t) => !!t.brief_id);
-    return { created, sent, validated, onTime, turn, act, totalMin, projectMin, com, crea, clients, types, activities, retouches: count('retouche'), orals: count('brief_oral_demande') };
+    return { created, sent, validated, onTime, turn, act, totalMin, projectMin, com, crea, clients, types, activities, retouches: count('retouche'), orals: count('brief_oral_fait') };
   }, [data, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kpis = [
-    ['Briefs créés', r.created.length], ['Briefs envoyés', r.sent.length], ['Briefs validés', r.validated.length],
+    ['Briefs créés', r.created.length], ['Briefs envoyés', r.sent.length], ['Projets validés ou terminés', r.validated.length],
     ['Livrés à l’heure', pct(r.onTime.length, r.validated.length)], ['Délai moyen envoi → validation', fmtDays(avg(r.turn))],
     ['Retouches demandées', r.retouches], ['Briefs oraux', r.orals], ['Heures saisies', fmtMinutes(r.totalMin)], ['Part du temps sur projets', pct(r.projectMin, r.totalMin)],
   ];
   const H = {
-    com: ['Commercial(e)', 'Créés', 'Envoyés', 'Validés', 'Retouches demandées', 'Briefs oraux reçus', 'À l’heure', 'Temps saisi'],
-    crea: ['Créa', 'Briefs reçus', 'Livraisons', 'Validés', 'À l’heure', 'Retouches reçues', 'Briefs oraux demandés', 'Temps saisi', 'Heures projets'],
+    com: ['Commercial(e)', 'Créés', 'Envoyés', 'Validés', 'Retouches demandées', 'Briefs oraux faits', 'À l’heure', 'Temps saisi'],
+    crea: ['Créa', 'Briefs reçus', 'Livraisons', 'Validés', 'À l’heure', 'Retouches reçues', 'Briefs oraux faits', 'Temps saisi', 'Heures projets'],
   };
 
   const exportCsv = () => download(`FACTORAMA_rapport_${month}.csv`, toCSV([

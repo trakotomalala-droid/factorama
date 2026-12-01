@@ -140,7 +140,35 @@ CREATE TABLE IF NOT EXISTS activity (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  brief_id INTEGER NOT NULL REFERENCES briefs(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  detail TEXT DEFAULT '',
+  origin TEXT NOT NULL DEFAULT 'brief',
+  media TEXT DEFAULT '',
+  assignee_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  deadline TEXT,
+  done_at TEXT, done_by TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS tasks_brief ON tasks(brief_id, position);
 `);
+
+// Évolutions de la base : on ajoute les colonnes manquantes sans toucher aux données existantes.
+function addColumn(table, col, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addColumn('briefs', 'kind', "TEXT NOT NULL DEFAULT 'tactique'");
+addColumn('briefs', 'dossier_ref', "TEXT DEFAULT ''");
+addColumn('briefs', 'oral_at', 'TEXT');
+addColumn('briefs', 'oral_place', "TEXT DEFAULT ''");
+addColumn('briefs', 'oral_done_at', 'TEXT');
+addColumn('briefs', 'oral_reminded', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('briefs', 'finished_at', 'TEXT');
+addColumn('briefs', 'finished_by', 'TEXT');
 
 // Les briefs démarrent à 1001
 if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='briefs'").get()) {

@@ -26,7 +26,7 @@ Pour que l'adresse soit facile à retenir (`http://factorama:8080` plutôt qu'un
 
 ## Étape 3. Copier FACTORAMA sur le serveur
 
-1. Copiez le fichier `factorama-v1.1.zip` sur le serveur (clé USB, e-mail…).
+1. Copiez le fichier `factorama-v1.2.zip` sur le serveur (clé USB, e-mail…).
 2. **Clic droit sur le zip → Propriétés**. En bas, cochez **Débloquer** si la case existe, puis OK.
    (Ça évite les messages d'avertissement de Windows à l'étape suivante.)
 3. Clic droit sur le zip → **Extraire tout…** → tapez `C:\` comme destination → **Extraire**.

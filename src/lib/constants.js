@@ -203,8 +203,71 @@ export const STATUS = {
   en_cours: { com: 'En cours', crea: 'En cours', tone: 'accent' },
   relecture: { com: 'À valider', crea: 'En relecture', tone: 'warn' },
   livre: { com: 'Validé', crea: 'Livré', tone: 'good' },
+  termine: { com: 'Terminé', crea: 'Terminé', tone: 'done' },
 };
-export const STATUS_ORDER = ['brouillon', 'envoye', 'en_cours', 'relecture', 'livre'];
+export const STATUS_ORDER = ['brouillon', 'envoye', 'en_cours', 'relecture', 'livre', 'termine'];
+
+/* ---------- Sortes de brief (choisies au tout début) ---------- */
+export const BRIEF_KINDS = {
+  speed: { label: 'Speed brief', icon: 'bolt', hint: 'Une seule page, 2 minutes. Retouche, petit visuel, déclinaison.', short: 'Speed' },
+  tactique: { label: 'Brief tactique', icon: 'target', hint: 'Une opération ponctuelle : promo, événement, lancement produit.', short: 'Tactique' },
+  strategique: { label: 'Brief stratégique', icon: 'compass', hint: 'Marque ou repositionnement : enjeu, insight, promesse, indicateurs.', short: 'Stratégique' },
+  campagne: { label: 'Campagne', icon: 'layers', hint: 'Plusieurs supports d’un coup : TV, radio, KV, digital, event, goodies…', short: 'Campagne' },
+  sur_mesure: { label: 'Brief sur mesure', icon: 'sliders', hint: 'Vous choisissez les rubriques. Idéal pour créer votre propre modèle.', short: 'Sur mesure' },
+};
+
+/** Lieux proposés pour le brief oral (obligatoire). */
+export const ORAL_PLACES = ['Bureau des créas', 'Salle de réunion', 'Terrasse', 'Visio / téléphone'];
+
+/** Speed brief : la nature de la petite demande. */
+export const SPEED_NATURES = ['Retouche image', 'Déclinaison de format', 'Petit visuel', 'Correction de texte', 'Redimensionnement', 'Mise à jour d’un fichier', 'Montage rapide', 'Autre'];
+
+/** Brief stratégique : les questions de fond. */
+export const STRATEGY_FIELDS = [
+  { key: 'enjeu', label: 'Problématique / enjeu', required: true, placeholder: 'Ex. la marque est perçue comme chère par les jeunes actifs' },
+  { key: 'insight', label: 'Insight consommateur', placeholder: 'Ce que vit ou pense la cible, en une phrase' },
+  { key: 'positionnement', label: 'Positionnement', placeholder: 'Ex. le premium accessible du quotidien' },
+  { key: 'promesse', label: 'Promesse / bénéfice', placeholder: 'Ce que la cible y gagne' },
+  { key: 'preuves', label: 'Preuves (reason why)', placeholder: 'Pourquoi on peut le croire' },
+  { key: 'kpi', label: 'Indicateurs de réussite', required: true, placeholder: 'Ex. +20 % de visites en magasin, 50 000 vues' },
+  { key: 'calendrier', label: 'Calendrier de diffusion', placeholder: 'Ex. teasing 1er déc., lancement 8 déc., relance 20 déc.' },
+];
+
+/** Campagne : les pièces possibles (chacune devient une tâche avec son créa et sa date). */
+export const CAMPAIGN_MEDIA = [
+  { key: 'tv', label: 'Spot TV', icon: 'video', type: 'video' },
+  { key: 'radio', label: 'Spot radio', icon: 'mic', type: 'radio' },
+  { key: 'kv', label: 'KV (visuel clé)', icon: 'star', type: 'print' },
+  { key: 'affichage', label: 'Affichage / print', icon: 'print', type: 'print' },
+  { key: 'digital', label: 'Digital & réseaux', icon: 'phone', type: 'digital' },
+  { key: 'video_web', label: 'Vidéo web / reels', icon: 'video', type: 'video' },
+  { key: 'event', label: 'Événementiel', icon: 'flag', type: 'evenementiel' },
+  { key: 'goodies', label: 'Goodies & maquettes', icon: 'box', type: 'packaging' },
+  { key: 'plv', label: 'PLV / stand', icon: 'box', type: 'evenementiel' },
+  { key: 'web', label: 'Site / landing', icon: 'globe', type: 'web' },
+  { key: 'redaction', label: 'Textes / slogans', icon: 'pen', type: 'redaction' },
+  { key: 'autre', label: 'Autre pièce', icon: 'plus', type: 'digital' },
+];
+
+/** Brief sur mesure : les rubriques que l'on peut cocher. */
+export const CUSTOM_SECTIONS = [
+  { key: 'types', label: 'Type de demande et livrables', hint: 'Formats, dimensions, quantités' },
+  { key: 'details', label: 'Détails techniques', hint: 'Supports, impression, durée…' },
+  { key: 'objectif', label: 'Objectif et cible', hint: 'Pourquoi et pour qui' },
+  { key: 'message', label: 'Message, ton et canaux', hint: 'Ce qu’il faut dire et où' },
+  { key: 'strategie', label: 'Stratégie', hint: 'Enjeu, insight, promesse, indicateurs' },
+  { key: 'contexte', label: 'Contexte et références', hint: 'Historique, concurrents, inspirations' },
+  { key: 'charte', label: 'Charte et fichiers du client', hint: 'Logo, charte, photos, textes' },
+  { key: 'mentions', label: 'Mentions et points de contrôle', hint: 'Mentions légales, à éviter, checklist' },
+];
+
+/** Origine d'une tâche dans la timeline d'un projet. */
+export const TASK_ORIGIN = {
+  brief: { label: 'Brief', tone: 'neutral' },
+  ajout: { label: 'Ajout', tone: 'info' },
+  client: { label: 'Demande client', tone: 'accent' },
+  retour: { label: 'Retour client', tone: 'warn' },
+};
 
 export const FOLDERS = [
   { key: 'jpeg', name: 'JPEG', hint: 'les rendus finaux livrés' },

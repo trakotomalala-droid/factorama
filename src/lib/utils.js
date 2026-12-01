@@ -1,4 +1,4 @@
-import { TYPES } from './constants.js';
+import { BRIEF_KINDS, CAMPAIGN_MEDIA, STRATEGY_FIELDS, TASK_ORIGIN, TYPES } from './constants.js';
 
 /** Date du jour (heure locale) au format AAAA-MM-JJ. */
 export const localISO = (d = new Date()) => {
@@ -52,6 +52,23 @@ export function folderName(brief, clientName = '') {
 }
 
 export const briefRef = (b) => (b?.number ? `B-${b.number}` : 'Nouveau');
+/** Référence affichée : le numéro de dossier de l'agence s'il existe, sinon B-1001. */
+export const dossierLabel = (b) => (b?.dossier_ref ? `Dossier ${b.dossier_ref}` : briefRef(b));
+
+/** Projet fini (validé ou clôturé). */
+export const isDone = (b) => b?.status === 'livre' || b?.status === 'termine';
+/** Projet en circulation (ni brouillon, ni fini). */
+export const isActive = (b) => ['envoye', 'en_cours', 'relecture'].includes(b?.status);
+
+/** Brief oral : « mar. 2 déc. à 10 h 00 · Terrasse » */
+export function fmtOral(b) {
+  if (!b?.oral_at) return 'à planifier';
+  const [d, t] = b.oral_at.split('T');
+  const day = new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${day} à ${Number((t || '0').slice(0, 2))} h ${(t || '00:00').slice(3, 5)}${b.oral_place ? ` · ${b.oral_place}` : ''}`;
+}
+/** Minutes avant le brief oral (négatif s'il est passé). */
+export const oralIn = (b, now = Date.now()) => (b?.oral_at ? Math.round((new Date(b.oral_at).getTime() - now) / 60000) : null);
 
 export function greeting(name) {
   const h = new Date().getHours();
@@ -62,27 +79,45 @@ export function greeting(name) {
   return `Bonsoir ${first}`;
 }
 
-/** Liste des points à remplir avant l'envoi. [libellé, ok, étape] */
+/** Les rubriques d'un brief selon sa sorte (speed, tactique, stratégique, campagne, sur mesure). */
+export function kindSections(d) {
+  switch (d.kind) {
+    case 'speed': return ['projet', 'speed', 'envoi'];
+    case 'strategique': return ['projet', 'objectif', 'strategie', 'types', 'details', 'message', 'contexte', 'charte', 'mentions', 'envoi'];
+    case 'campagne': return ['projet', 'objectif', 'message', 'strategie', 'campagne', 'contexte', 'charte', 'mentions', 'envoi'];
+    case 'sur_mesure': return ['projet', ...(d.sections || []), 'envoi'];
+    default: return ['projet', 'types', 'details', 'objectif', 'message', 'contexte', 'charte', 'mentions', 'envoi'];
+  }
+}
+
+/** Liste des points à remplir avant l'envoi. [libellé, ok, rubrique] */
 export function briefChecks(d) {
-  const c = [
-    ['Nom du projet', !!d.project_name?.trim(), 1],
-    ['Client', !!d.client_id, 1],
-    ['Type de demande', (d.types || []).length > 0, 2],
-  ];
-  for (const t of d.types || []) {
-    if (!TYPES[t]) continue;
-    for (const f of TYPES[t].fields.filter((x) => x.required)) {
-      const v = d.details?.[t]?.[f.key];
-      c.push([`${TYPES[t].short} : ${f.label.toLowerCase()}`, Array.isArray(v) ? v.length > 0 : !!v, 3]);
+  const secs = kindSections(d);
+  const has = (k) => secs.includes(k);
+  const c = [['Nom du projet', !!d.project_name?.trim(), 'projet'], ['Client', !!d.client_id, 'projet']];
+  if (has('speed')) c.push(['Nature de la demande', !!d.speed?.nature, 'speed'], ['Ce qu’il faut faire', !!d.speed?.description?.trim(), 'speed']);
+  if (has('types')) c.push(['Type de demande', (d.types || []).length > 0, 'types']);
+  if (has('details')) {
+    for (const t of d.types || []) {
+      if (!TYPES[t]) continue;
+      for (const f of TYPES[t].fields.filter((x) => x.required)) {
+        const v = d.details?.[t]?.[f.key];
+        c.push([`${TYPES[t].short} : ${f.label.toLowerCase()}`, Array.isArray(v) ? v.length > 0 : !!v, 'details']);
+      }
     }
   }
+  if (has('types')) c.push(['Au moins un livrable', (d.deliverables || []).length > 0, 'types']);
+  if (has('objectif')) c.push(['Objectif', !!(d.objectif?.trim() || (d.objectifs || []).length), 'objectif'], ['Cible', !!(d.cible?.trim() || (d.cibles || []).length), 'objectif']);
+  if (has('message')) c.push(['Message clé', !!d.message?.trim(), 'message']);
+  if (has('strategie') && d.kind === 'strategique') {
+    for (const f of STRATEGY_FIELDS.filter((x) => x.required)) c.push([f.label, !!d.strategie?.[f.key]?.trim(), 'strategie']);
+  }
+  if (has('campagne')) c.push(['Au moins une pièce de campagne', (d.pieces || []).some((p) => p.title?.trim()), 'campagne']);
+  const team = [...(d.assignees || []), ...(d.pieces || []).map((p) => p.assignee_id).filter(Boolean)];
   c.push(
-    ['Au moins un livrable', (d.deliverables || []).length > 0, 3],
-    ['Objectif', !!(d.objectif?.trim() || (d.objectifs || []).length), 4],
-    ['Cible', !!(d.cible?.trim() || (d.cibles || []).length), 4],
-    ['Message clé', !!d.message?.trim(), 4],
-    ['Deadline', !!d.deadline, 5],
-    ['Au moins un créa', (d.assignees || []).length > 0, 5],
+    ['Deadline', !!d.deadline, 'envoi'],
+    ['Au moins un créa', team.length > 0, 'envoi'],
+    ['Brief oral planifié', !!(d.oral_at && /T\d{2}:\d{2}$/.test(d.oral_at) && d.oral_place?.trim()), 'envoi'],
   );
   return c;
 }
@@ -91,8 +126,9 @@ const list = (a) => (Array.isArray(a) && a.length ? a.join(', ') : '');
 export function briefAsText(b, clientName, people) {
   const nm = (id) => { const p = people(id); return typeof p === 'string' ? p : p?.full_name || '—'; };
   const lines = [
-    `BRIEF ${briefRef(b)} — ${b.project_name}`,
+    `${(BRIEF_KINDS[b.kind]?.label || 'Brief').toUpperCase()} ${briefRef(b)}${b.dossier_ref ? ` · dossier ${b.dossier_ref}` : ''} — ${b.project_name}`,
     `Client : ${clientName}`,
+    `Brief oral : ${fmtOral(b)}`,
     `Deadline : ${b.deadline ? fmtDate(b.deadline, { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}${b.priority === 'urgente' ? ' (URGENT)' : ''}`,
     `Commercial(e) : ${nm(b.created_by)}`,
     `Créa : ${(b.assignees || []).map(nm).join(', ') || '—'}`,
@@ -106,6 +142,20 @@ export function briefAsText(b, clientName, people) {
     `APPEL À L'ACTION\n${b.cta || '—'}`,
     '',
   ];
+  if (b.kind === 'speed' || b.speed?.description) {
+    lines.splice(6, 0, `DEMANDE (${b.speed?.nature || 'speed brief'})\n${b.speed?.description || '—'}${b.speed?.format ? `\nFormat : ${b.speed.format}` : ''}`, '');
+  }
+  const strat = STRATEGY_FIELDS.filter((f) => b.strategie?.[f.key]);
+  if (strat.length) { lines.push('STRATÉGIE'); for (const f of strat) lines.push(`- ${f.label} : ${b.strategie[f.key]}`); lines.push(''); }
+  const pieces = (b.tasks?.length ? b.tasks : b.pieces || []).filter((p) => p.title);
+  if (pieces.length) {
+    lines.push(b.kind === 'campagne' ? 'PIÈCES DE LA CAMPAGNE' : 'TÂCHES');
+    for (const p of pieces) {
+      const media = CAMPAIGN_MEDIA.find((m) => m.key === p.media)?.label;
+      lines.push(`- ${media ? `[${media}] ` : ''}${p.title}${p.detail ? ` : ${p.detail}` : ''}${p.assignee_id ? ` (${nm(p.assignee_id)})` : ''}${p.deadline ? `, pour le ${fmtDate(p.deadline, { day: 'numeric', month: 'long' })}` : ''}${p.origin && p.origin !== 'brief' ? ` · ${TASK_ORIGIN[p.origin]?.label}` : ''}${p.done_at ? ' ✓' : ''}`);
+    }
+    lines.push('');
+  }
   if ((b.deliverables || []).length) {
     lines.push('LIVRABLES');
     for (const x of b.deliverables) lines.push(`- ${x.qty || 1} × ${x.format}${x.dims ? ` (${x.dims})` : ''}${x.note ? ` : ${x.note}` : ''}`);

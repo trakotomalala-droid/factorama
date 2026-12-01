@@ -9,7 +9,7 @@ import { config, ROOT } from './config.js';
 import { db, all, one, run, tx, getSetting, setSetting } from './db.js';
 import {
   uid, nowIso, localDay, publicUser, hashPassword, checkPassword, getBrief, serializeBrief, pickBriefData,
-  briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName,
+  briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName, BRIEF_KINDS, ORAL_RE,
 } from './store.js';
 
 const DIST = path.join(ROOT, 'dist');
@@ -265,12 +265,15 @@ function setAssignees(id, ids) {
   run('DELETE FROM brief_assignees WHERE brief_id = ?', id);
   for (const u of [...new Set(ids || [])]) if (one('SELECT 1 FROM users WHERE id = ?', u)) run('INSERT INTO brief_assignees (brief_id, user_id) VALUES (?, ?)', id, u);
 }
+const cleanKind = (k, d = 'tactique') => (BRIEF_KINDS.includes(k) ? k : d);
+const cleanOral = (v) => (v && ORAL_RE.test(v) ? v : null);
 route('POST', '/api/briefs', async (req, res, { user }) => {
   const b = await readJson(req);
   if (!b.project_name?.trim()) throw httpError(400, 'Nom du projet requis');
   const id = tx(() => {
-    const r = run('INSERT INTO briefs (project_name, client_id, data, deadline, priority, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      b.project_name.trim(), b.client_id || null, JSON.stringify(pickBriefData(b)), b.deadline || null, b.priority === 'urgente' ? 'urgente' : 'normale', 'brouillon', user.id);
+    const r = run('INSERT INTO briefs (project_name, client_id, data, deadline, priority, status, created_by, kind, dossier_ref, oral_at, oral_place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      b.project_name.trim(), b.client_id || null, JSON.stringify(pickBriefData(b)), b.deadline || null, b.priority === 'urgente' ? 'urgente' : 'normale', 'brouillon', user.id,
+      cleanKind(b.kind), String(b.dossier_ref || '').trim().slice(0, 40), cleanOral(b.oral_at), String(b.oral_place || '').trim().slice(0, 80));
     const newId = Number(r.lastInsertRowid);
     setAssignees(newId, b.assignees);
     logActivity(user.id, newId, 'brief_cree', b.project_name);
@@ -283,10 +286,15 @@ route('PATCH', '/api/briefs/:id', async (req, res, { user, params }) => {
   if (cur.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seul l’auteur du brief ou le directeur de création peut le modifier');
   const b = await readJson(req);
   const data = { ...safeJson(cur.data, {}), ...pickBriefData(b) };
+  const oralAt = b.oral_at === undefined ? cur.oral_at : cleanOral(b.oral_at);
+  const oralPlace = b.oral_place === undefined ? cur.oral_place : String(b.oral_place || '').trim().slice(0, 80);
+  const oralChanged = oralAt !== cur.oral_at || oralPlace !== cur.oral_place;
   tx(() => {
-    run('UPDATE briefs SET project_name = ?, client_id = ?, data = ?, deadline = ?, priority = ?, updated_at = ? WHERE id = ?',
+    run('UPDATE briefs SET project_name = ?, client_id = ?, data = ?, deadline = ?, priority = ?, kind = ?, dossier_ref = ?, oral_at = ?, oral_place = ?, updated_at = ? WHERE id = ?',
       (b.project_name ?? cur.project_name).trim(), b.client_id ?? cur.client_id, JSON.stringify(data), b.deadline === undefined ? cur.deadline : (b.deadline || null),
-      b.priority ? (b.priority === 'urgente' ? 'urgente' : 'normale') : cur.priority, nowIso(), cur.id);
+      b.priority ? (b.priority === 'urgente' ? 'urgente' : 'normale') : cur.priority, cleanKind(b.kind, cur.kind), b.dossier_ref === undefined ? cur.dossier_ref : String(b.dossier_ref || '').trim().slice(0, 40),
+      oralAt, oralPlace, nowIso(), cur.id);
+    if (oralChanged) run('UPDATE briefs SET oral_reminded = 0, oral_done_at = NULL WHERE id = ?', cur.id);
     if (Array.isArray(b.assignees)) setAssignees(cur.id, b.assignees);
     if (cur.status !== 'brouillon') { postMessage(`brief:${cur.id}`, null, `${user.full_name} a mis à jour le brief`, 'system'); }
   });
@@ -536,6 +544,21 @@ function dailyReportTick() {
   broadcast();
 }
 
+/* ---------- Rappel des briefs oraux (15 minutes avant) ---------- */
+function oralTick() {
+  let changed = false;
+  for (const b of all("SELECT * FROM briefs WHERE oral_at IS NOT NULL AND oral_done_at IS NULL AND oral_reminded = 0 AND status NOT IN ('brouillon', 'termine')")) {
+    const diff = new Date(b.oral_at).getTime() - Date.now();
+    if (!(diff <= 15 * 60000 && diff > -2 * 3600000)) continue;
+    const team = all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', b.id).map((r) => r.user_id);
+    const when = diff > 60000 ? `dans ${Math.round(diff / 60000)} min` : 'maintenant';
+    notify([...team, b.created_by], b.id, 'oral', `Brief oral ${when} : « ${b.project_name} »${b.oral_place ? `, ${b.oral_place}` : ''}`);
+    run('UPDATE briefs SET oral_reminded = 1 WHERE id = ?', b.id);
+    changed = true;
+  }
+  if (changed) broadcast();
+}
+
 /* ---------- Sauvegarde automatique de la base (1 par jour, 30 jours gardés) ---------- */
 function backupTick() {
   const dir = path.join(config.dataDir, 'sauvegardes');
@@ -604,8 +627,9 @@ process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 
 const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* déjà parti */ } process.exit(0); };
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
-setInterval(dailyReportTick, 30000);
+setInterval(() => { dailyReportTick(); oralTick(); }, 30000);
 dailyReportTick();
+oralTick();
 backupTick();
 setInterval(backupTick, 3600 * 1000);
 setInterval(() => run('DELETE FROM sessions WHERE expires_at < ?', nowIso()), 3600 * 1000);

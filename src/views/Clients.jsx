@@ -43,7 +43,7 @@ export default function Clients() {
       <div className="client-grid">
         {list.map((c) => {
           const briefs = data.briefs.filter((b) => b.client_id === c.id);
-          const active = briefs.filter((b) => b.status !== 'livre').length;
+          const active = briefs.filter((b) => !['livre', 'termine'].includes(b.status)).length;
           return (
             <div key={c.id} className="card card-pad stack" style={{ gap: 10 }}>
               <div className="spread"><h3>{c.name}</h3>{c.sector && <span className="tag">{c.sector}</span>}</div>

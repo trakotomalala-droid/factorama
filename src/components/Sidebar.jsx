@@ -3,7 +3,7 @@ import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ACTIVITIES, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { unreadCounts, totalUnread } from '../lib/chat.js';
-import { entryMinutes, fmtMinutes } from '../lib/utils.js';
+import { entryMinutes, fmtMinutes, isDone } from '../lib/utils.js';
 import { Avatar, Btn, Icon } from './ui.jsx';
 
 export function Brand() {
@@ -17,10 +17,33 @@ export function Brand() {
 
 /** Briefs sur lesquels je peux pointer du temps. */
 export function myActiveBriefs(data, me) {
-  const active = data.briefs.filter((b) => b.status !== 'livre' && b.status !== 'brouillon');
+  const active = data.briefs.filter((b) => !isDone(b) && b.status !== 'brouillon');
   if (me.role === 'crea') return active.filter((b) => b.assignees.includes(me.id));
-  if (me.role === 'commercial') return data.briefs.filter((b) => b.status !== 'livre' && b.created_by === me.id);
+  if (me.role === 'commercial') return data.briefs.filter((b) => !isDone(b) && b.created_by === me.id);
   return active;
+}
+
+/** Projets mis en pause : chronométrés ces 7 derniers jours, encore actifs, pas en cours. */
+export function pausedBriefs(data, me) {
+  const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const running = data.time.find((t) => t.user_id === me.id && t.started_at && !t.ended_at);
+  const ids = [...new Set(data.time.filter((t) => t.user_id === me.id && t.brief_id && t.day >= since).map((t) => t.brief_id))];
+  return ids.map((id) => data.briefs.find((b) => b.id === id)).filter((b) => b && !isDone(b) && b.status !== 'brouillon' && b.id !== running?.brief_id);
+}
+
+/** Bouton chrono d'un projet : démarrer, mettre en pause, reprendre. Lancer un projet met l'autre en pause. */
+export function ProjectTimer({ brief, small, label = true }) {
+  const { me, data, run } = useApp();
+  const running = data.time.find((t) => t.user_id === me.id && t.started_at && !t.ended_at);
+  const on = running?.brief_id === brief.id;
+  const before = data.time.some((t) => t.user_id === me.id && t.brief_id === brief.id);
+  if (isDone(brief) || brief.status === 'brouillon') return null;
+  const other = running && !on && data.briefs.find((b) => b.id === running.brief_id);
+  return on
+    ? <Btn small={small} kind="pause" title="Mettre ce projet en pause" onClick={(e) => { e.stopPropagation(); run(() => api.stopTimer(), `« ${brief.project_name} » en pause`); }}><Icon name="pause" size={13} />{label && ' Pause'}</Btn>
+    : <Btn small={small} kind="play" title={other ? `Met « ${other.project_name} » en pause et chronomètre ce projet` : 'Chronométrer ce projet'}
+      onClick={(e) => { e.stopPropagation(); run(() => api.startTimer({ brief_id: brief.id, activity: me.role === 'commercial' ? 'Gestion de projet' : 'Création graphique' }), other ? `« ${other.project_name} » en pause, chrono sur « ${brief.project_name} »` : `Chrono lancé sur « ${brief.project_name} »`); }}>
+      <Icon name="play" size={12} />{label && (before ? ' Reprendre' : ' Chrono')}</Btn>;
 }
 
 export function useNow(ms = 30000) {
@@ -53,11 +76,20 @@ export function TimerWidget({ compact }) {
     );
   }
   if (!picking) {
+    const paused = pausedBriefs(data, me).slice(0, 3);
     return (
-      <button type="button" className={`timer ${compact ? 'compact' : ''}`} onClick={() => setPicking(true)}>
-        <span className="play"><Icon name="play" size={12} /></span>
-        <span><b>Lancer le chrono</b><small>Le temps alimente le rapport de 17 h</small></span>
-      </button>
+      <div className="stack" style={{ gap: 6 }}>
+        <button type="button" className={`timer ${compact ? 'compact' : ''}`} onClick={() => setPicking(true)}>
+          <span className="play"><Icon name="play" size={12} /></span>
+          <span><b>Lancer le chrono</b><small>Le temps alimente le rapport de 17 h</small></span>
+        </button>
+        {paused.length > 0 && !compact && (
+          <div className="paused" aria-label="Projets en pause">
+            <small className="faint">En pause :</small>
+            {paused.map((b) => <button key={b.id} type="button" className="paused-chip" title={`Reprendre « ${b.project_name} »`} onClick={() => run(() => api.startTimer({ brief_id: b.id, activity: form.activity }), `Chrono repris sur « ${b.project_name} »`)}><Icon name="play" size={10} /> {b.project_name}</button>)}
+          </div>
+        )}
+      </div>
     );
   }
   return (
@@ -94,10 +126,10 @@ export default function Sidebar({ view }) {
   const chatUnread = totalUnread(unreadCounts(data, me));
   const mine = (b) => (me.role === 'crea' ? b.assignees.includes(me.id) : b.created_by === me.id);
   const counts = {
-    dash: data.briefs.filter((b) => mine(b) && (b.status === 'relecture' || (b.oral_requested_at && !b.oral_ack_at))).length,
+    dash: data.briefs.filter((b) => mine(b) && b.status === 'relecture').length,
     board: data.briefs.filter((b) => mine(b) && b.status === 'envoye').length,
     chat: chatUnread,
-    briefs: data.briefs.filter((b) => b.oral_requested_at && !b.oral_ack_at).length,
+    briefs: data.briefs.filter((b) => b.status === 'relecture').length,
     clients: data.clients.length,
   };
 

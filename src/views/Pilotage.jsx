@@ -2,16 +2,12 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { LEAVE_KINDS, PRESENCE } from '../lib/constants.js';
 import { useNow } from '../components/Sidebar.jsx';
-import { OralAlerts } from './ComDashboard.jsx';
+import { ACTION_LABEL } from '../lib/activity.js';
+import { UpcomingOrals } from './ComDashboard.jsx';
 import { daysUntil, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, greeting, leaveToday, localISO, todayISO } from '../lib/utils.js';
 import { Avatar, Due, Icon, PresencePill, StatusPill } from '../components/ui.jsx';
 
-export const ACTION_LABEL = {
-  brief_cree: 'a créé le brief', brief_envoye: 'a envoyé le brief', projet_demarre: 'a démarré', livraison: 'a livré', valide: 'a validé',
-  retouche: 'a demandé une retouche sur', brief_oral_demande: 'a demandé un brief oral sur', brief_oral_pris: 'a pris le brief oral de',
-  reassigne: 'a réassigné', statut_force: 'a changé le statut de', brief_supprime: 'a supprimé un brief', client_cree: 'a créé le client',
-  compte_cree: 'a créé le compte de', compte_modifie: 'a modifié le compte de',
-};
+export { ACTION_LABEL };
 
 const mondayOf = (d) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
@@ -61,7 +57,7 @@ export default function Pilotage() {
   const active = data.briefs.filter((b) => ['envoye', 'en_cours', 'relecture'].includes(b.status));
   const late = active.filter((b) => b.deadline && daysUntil(b.deadline) < 0);
   const soon = active.filter((b) => b.deadline && daysUntil(b.deadline) >= 0 && daysUntil(b.deadline) <= 2);
-  const oral = data.briefs.filter((b) => b.oral_requested_at && !b.oral_ack_at);
+  const oral = data.briefs.filter((b) => b.oral_at?.startsWith(today) && !b.oral_done_at && !['brouillon', 'termine'].includes(b.status));
   const users = data.users.filter((u) => u.active);
   const present = users.filter((u) => !leaveToday(data.leaves, u.id) && ['travail', 'teletravail', 'reunion'].includes(u.presence)).length;
   const todayMinutes = data.time.filter((t) => t.day === today).reduce((s, t) => s + entryMinutes(t, now), 0);
@@ -73,7 +69,7 @@ export default function Pilotage() {
     ['Briefs actifs', active.length, null, () => go('briefs', { status: 'actifs' })],
     ['En retard', late.length, late.length ? 'crit' : null, () => go('briefs', { status: 'retard' })],
     ['À valider', active.filter((b) => b.status === 'relecture').length, null, () => go('briefs', { status: 'relecture' })],
-    ['Briefs oraux en attente', oral.length, oral.length ? 'crit' : null, null],
+    ['Briefs oraux aujourd’hui', oral.length, null, null],
     ['Présents', `${present}/${users.length}`, null, () => go('team')],
     ['Temps saisi aujourd’hui', fmtMinutes(todayMinutes), null, () => go('time')],
   ];
@@ -85,7 +81,7 @@ export default function Pilotage() {
           <p className="sub">{active.length} brief{active.length > 1 ? 's' : ''} en circulation{late.length ? `, ${late.length} en retard` : ''}{soon.length ? `, ${soon.length} à rendre sous 48 h` : ''}.</p></div>
       </div>
 
-      <OralAlerts briefs={data.briefs} />
+      <UpcomingOrals briefs={data.briefs} />
 
       <div className="stats six">
         {stats.map(([label, v, tone, fn]) => (

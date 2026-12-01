@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useEffect } from 'react';
-import { PRESENCE, STATUS, TYPES } from '../lib/constants.js';
+import { PRESENCE, STATUS, TYPES, BRIEF_KINDS } from '../lib/constants.js';
 import { dueInfo, initials } from '../lib/utils.js';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -52,6 +52,16 @@ const paths = {
   duplicate: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10M14 11v6M11 14h6" /></>,
   hash: <path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" />,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></>,
+  bolt: <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" /></>,
+  compass: <><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>,
+  layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
+  sliders: <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4" />,
+  pause: <path d="M8 5v14M16 5v14" />,
+  history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
+  finish: <><path d="M5 21V4M5 4h13l-2.5 4L18 12H5" /><path d="m9 8 1.5 1.5L13 7" /></>,
+  file: <><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5M9 13h7M9 17h7" /></>,
+  bolt2: <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />,
   palette: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.7-1.5 1.7-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></>,
 };
 export function Icon({ name, size = 18 }) {
@@ -104,8 +114,9 @@ export function Due({ date, done }) {
   const d = dueInfo(date);
   return <span className={`due ${d.tone}`}>{d.label}</span>;
 }
-export function TypeTags({ types }) {
-  return <span className="tags">{types.map((t) => <span key={t} className="tag">{TYPES[t]?.short}</span>)}</span>;
+export function TypeTags({ types, kind }) {
+  const k = kind && kind !== 'tactique' && kind !== 'sur_mesure' ? BRIEF_KINDS[kind] : null;
+  return <span className="tags">{k && <span className={`tag kind-tag k-${kind}`}><Icon name={k.icon} size={11} /> {k.short}</span>}{(types || []).map((t) => <span key={t} className="tag">{TYPES[t]?.short}</span>)}</span>;
 }
 export function Btn({ kind = '', arrow, small, children, ...rest }) {
   return (

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { all, one, run, tx, getSetting } from './db.js';
 import { config } from './config.js';
-import { folderName, briefAsText } from '../src/lib/utils.js';
+import { folderName, briefAsText, fmtOral } from '../src/lib/utils.js';
 
 export const uid = () => crypto.randomUUID();
 export const nowIso = () => new Date().toISOString();
@@ -14,7 +14,10 @@ export const localDay = (d = new Date()) => {
 };
 
 const BRIEF_FIELDS = ['types', 'details', 'deliverables', 'objectif', 'objectifs', 'cible', 'cibles', 'message', 'ton', 'eviter',
-  'refs', 'charte_url', 'mentions', 'cta', 'langues', 'canaux', 'tags', 'contexte', 'concurrents', 'checklist', 'template_name'];
+  'refs', 'charte_url', 'mentions', 'cta', 'langues', 'canaux', 'tags', 'contexte', 'concurrents', 'checklist', 'template_name',
+  'speed', 'strategie', 'sections', 'pieces', 'campagne'];
+export const BRIEF_KINDS = ['speed', 'tactique', 'strategique', 'campagne', 'sur_mesure'];
+export const ORAL_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /* ---------- Utilisateurs ---------- */
 export function publicUser(u) {
@@ -45,11 +48,17 @@ export function serializeBrief(row) {
     number: row.id,
     assignees: all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', row.id).map((r) => r.user_id),
     files: all('SELECT id, folder, tag, name, url, size, version, uploaded_by, created_at, (path IS NOT NULL) AS has_file FROM files WHERE brief_id = ? ORDER BY created_at', row.id),
+    tasks: all('SELECT * FROM tasks WHERE brief_id = ? ORDER BY position, created_at', row.id),
+    timeline: all('SELECT id, user_id, action, detail, created_at FROM activity WHERE brief_id = ? ORDER BY id', row.id),
+    // Temps passé par tout le monde sur ce projet (le temps compte jusqu'à la fin du projet, pas sur une journée de 8 h).
+    time_summary: all(`SELECT user_id, activity, ROUND(SUM(CASE WHEN ended_at IS NULL AND started_at IS NOT NULL THEN (julianday('now') - julianday(started_at)) * 1440 ELSE minutes END)) AS minutes
+      FROM time_entries WHERE brief_id = ? GROUP BY user_id, activity`, row.id),
   };
 }
 export function defaultsBrief() {
   return { types: [], details: {}, deliverables: [], objectif: '', objectifs: [], cible: '', cibles: [], message: '', ton: [], eviter: '', refs: '',
-    charte_url: '', mentions: '', cta: '', langues: ['Français'], canaux: [], tags: [], contexte: '', concurrents: '', checklist: [] };
+    charte_url: '', mentions: '', cta: '', langues: ['Français'], canaux: [], tags: [], contexte: '', concurrents: '', checklist: [],
+    speed: {}, strategie: {}, sections: [], pieces: [], campagne: {} };
 }
 export const getBrief = (id) => { const r = one('SELECT * FROM briefs WHERE id = ?', id); return r ? serializeBrief(r) : null; };
 
@@ -131,6 +140,34 @@ export function createProjectFolder(b, userId) {
   return name;
 }
 
+/* ---------- Tâches d'un projet ---------- */
+const nextPos = (briefId) => (one('SELECT MAX(position) AS m FROM tasks WHERE brief_id = ?', briefId)?.m ?? -1) + 1;
+export function addTask(briefId, t, userId) {
+  const id = uid();
+  run('INSERT INTO tasks (id, brief_id, title, detail, origin, media, assignee_id, deadline, position, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, briefId, String(t.title).trim().slice(0, 200), String(t.detail || '').slice(0, 2000), t.origin || 'brief', t.media || '',
+    t.assignee_id || null, t.deadline || null, nextPos(briefId), userId);
+  return id;
+}
+/** À l'envoi : les pièces d'une campagne, ou les livrables, deviennent les tâches du projet. */
+function createInitialTasks(b, userId) {
+  if (one('SELECT 1 FROM tasks WHERE brief_id = ?', b.id)) return;
+  if (b.kind === 'campagne' && b.pieces?.length) {
+    for (const p of b.pieces) if (p.title?.trim()) addTask(b.id, { ...p, origin: 'brief' }, userId);
+  } else if (b.deliverables?.length) {
+    for (const x of b.deliverables) addTask(b.id, { title: `${x.qty || 1} × ${x.format}`, detail: [x.dims, x.note].filter(Boolean).join(' · '), media: x.type, deadline: b.deadline, origin: 'brief' }, userId);
+  } else {
+    addTask(b.id, { title: b.speed?.nature || b.project_name, detail: b.speed?.description || '', deadline: b.deadline, origin: 'brief' }, userId);
+  }
+}
+/** Arrête les chronos qui tournent sur un projet (projet terminé). */
+function stopTimersOnBrief(briefId) {
+  for (const r of all('SELECT * FROM time_entries WHERE brief_id = ? AND ended_at IS NULL AND started_at IS NOT NULL', briefId)) {
+    const end = new Date();
+    run('UPDATE time_entries SET ended_at = ?, minutes = ? WHERE id = ?', end.toISOString(), Math.max(1, Math.round((end - new Date(r.started_at)) / 60000)), r.id);
+  }
+}
+
 /* ---------- Gestes métier ---------- */
 export function briefAction(user, id, action, payload = {}) {
   const b = getBrief(id);
@@ -145,11 +182,18 @@ export function briefAction(user, id, action, payload = {}) {
     switch (action) {
       case 'send': {
         need(isOwner);
-        if (!b.assignees.length) throw httpError(400, 'Choisissez au moins un créa');
-        run("UPDATE briefs SET status = 'envoye', sent_at = ?, updated_at = ? WHERE id = ?", nowIso(), nowIso(), id);
-        postMessage(ch, null, `Brief envoyé par ${who} à ${b.assignees.map(userName).join(', ')}`, 'system');
-        notify(b.assignees, id, 'new_brief', `${who} vous a envoyé « ${b.project_name} »`);
+        if (b.status !== 'brouillon') throw httpError(400, 'Ce brief a déjà été envoyé');
+        if (!b.assignees.length && !(b.pieces || []).some((p) => p.assignee_id)) throw httpError(400, 'Choisissez au moins un créa');
+        if (!b.oral_at || !b.oral_place) throw httpError(400, 'Planifiez le brief oral (date, heure et lieu) avant d’envoyer');
+        // Campagne : les créas choisis pour chaque pièce font aussi partie du projet.
+        for (const p of b.pieces || []) if (p.assignee_id && !b.assignees.includes(p.assignee_id) && one("SELECT 1 FROM users WHERE id = ? AND active = 1", p.assignee_id)) run('INSERT OR IGNORE INTO brief_assignees (brief_id, user_id) VALUES (?, ?)', id, p.assignee_id);
+        const team = all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', id).map((r) => r.user_id);
+        run("UPDATE briefs SET status = 'envoye', sent_at = ?, oral_reminded = 0, updated_at = ? WHERE id = ?", nowIso(), nowIso(), id);
+        createInitialTasks(b, me);
+        postMessage(ch, null, `Brief envoyé par ${who} à ${team.map(userName).join(', ')}. Brief oral : ${fmtOral(b)}`, 'system');
+        notify(team, id, 'new_brief', `${who} vous a envoyé « ${b.project_name} ». Brief oral ${fmtOral(b)}`);
         logActivity(me, id, 'brief_envoye', b.project_name);
+        logActivity(me, id, 'brief_oral_planifie', fmtOral(b));
         break;
       }
       case 'start': {
@@ -186,24 +230,86 @@ export function briefAction(user, id, action, payload = {}) {
         if (!text) throw httpError(400, 'Décrivez la retouche attendue');
         run("UPDATE briefs SET status = 'en_cours', version = version + 1, updated_at = ? WHERE id = ?", nowIso(), id);
         postMessage(ch, me, `Retouche demandée pour la V${b.version + 1} : ${text}`);
+        addTask(id, { title: `Retouche V${b.version + 1}`, detail: text, origin: 'retour' }, me);
         notify(b.assignees, id, 'retouche', `${who} demande une retouche sur « ${b.project_name} »`);
         logActivity(me, id, 'retouche', text.slice(0, 120));
         break;
       }
-      case 'oral': {
-        need(isAssignee);
-        run('UPDATE briefs SET oral_requested_at = ?, oral_requested_by = ?, oral_ack_at = NULL, updated_at = ? WHERE id = ?', nowIso(), me, nowIso(), id);
-        postMessage(ch, null, `${who} demande un brief oral`, 'system');
-        notify([b.created_by], id, 'oral', `${who} demande un brief oral sur « ${b.project_name} »`);
-        logActivity(me, id, 'brief_oral_demande', '');
+      case 'oral_plan': {
+        need(isOwner);
+        if (!ORAL_RE.test(payload.oral_at || '') || !String(payload.oral_place || '').trim()) throw httpError(400, 'Date, heure et lieu du brief oral requis');
+        run('UPDATE briefs SET oral_at = ?, oral_place = ?, oral_done_at = NULL, oral_reminded = 0, updated_at = ? WHERE id = ?', payload.oral_at, String(payload.oral_place).trim().slice(0, 80), nowIso(), id);
+        const nb = { ...b, oral_at: payload.oral_at, oral_place: payload.oral_place };
+        postMessage(ch, null, `${who} a replanifié le brief oral : ${fmtOral(nb)}`, 'system');
+        notify(b.assignees.filter((u) => u !== me), id, 'oral', `Brief oral de « ${b.project_name} » replanifié : ${fmtOral(nb)}`);
+        logActivity(me, id, 'brief_oral_planifie', fmtOral(nb));
         break;
       }
-      case 'oral_ack': {
+      case 'oral_done': {
+        need(isOwner || isAssignee);
+        run('UPDATE briefs SET oral_done_at = ?, updated_at = ? WHERE id = ?', nowIso(), nowIso(), id);
+        postMessage(ch, null, `Brief oral fait (noté par ${who})`, 'system');
+        logActivity(me, id, 'brief_oral_fait', '');
+        break;
+      }
+      case 'task_add': {
+        need(isOwner || isAssignee);
+        const title = String(payload.title || '').trim();
+        if (!title) throw httpError(400, 'Décrivez la demande');
+        const origin = ['ajout', 'client', 'retour', 'brief'].includes(payload.origin) ? payload.origin : 'ajout';
+        const assignee = payload.assignee_id && b.assignees.includes(payload.assignee_id) ? payload.assignee_id : null;
+        if (payload.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(payload.deadline)) throw httpError(400, 'Date invalide');
+        addTask(id, { title, detail: payload.detail, origin, media: payload.media, assignee_id: assignee, deadline: payload.deadline || null }, me);
+        if (['relecture', 'livre'].includes(b.status)) run("UPDATE briefs SET status = 'en_cours', updated_at = ? WHERE id = ?", nowIso(), id);
+        else run('UPDATE briefs SET updated_at = ? WHERE id = ?', nowIso(), id);
+        const label = { client: 'Demande du client', retour: 'Retour client', ajout: 'Ajout', brief: 'Tâche' }[origin];
+        postMessage(ch, me, `${label} : ${title}${payload.detail ? ` (${String(payload.detail).slice(0, 300)})` : ''}`);
+        notify([...(assignee ? [assignee] : b.assignees), b.created_by].filter((u) => u !== me), id, 'task', `${label} sur « ${b.project_name} » : ${title}`);
+        logActivity(me, id, origin === 'client' || origin === 'retour' ? 'demande_client' : 'ajout_tache', title.slice(0, 140));
+        break;
+      }
+      case 'task_done':
+      case 'task_undo': {
+        need(isOwner || isAssignee);
+        const t = one('SELECT * FROM tasks WHERE id = ? AND brief_id = ?', payload.task_id, id);
+        if (!t) throw httpError(404, 'Tâche introuvable');
+        if (action === 'task_done') {
+          run('UPDATE tasks SET done_at = ?, done_by = ? WHERE id = ?', nowIso(), me, t.id);
+          logActivity(me, id, 'tache_terminee', t.title);
+          const left = one('SELECT COUNT(*) AS n FROM tasks WHERE brief_id = ? AND done_at IS NULL', id).n;
+          if (b.created_by !== me) notify([b.created_by], id, 'task_done', left ? `${who} a terminé « ${t.title} » (${b.project_name})` : `Toutes les tâches de « ${b.project_name} » sont terminées. Vous pouvez clôturer le projet.`);
+        } else {
+          run('UPDATE tasks SET done_at = NULL, done_by = NULL WHERE id = ?', t.id);
+          logActivity(me, id, 'tache_rouverte', t.title);
+        }
+        run('UPDATE briefs SET updated_at = ? WHERE id = ?', nowIso(), id);
+        break;
+      }
+      case 'task_delete': {
         need(isOwner);
-        run('UPDATE briefs SET oral_ack_at = ?, updated_at = ? WHERE id = ?', nowIso(), nowIso(), id);
-        postMessage(ch, null, `${who} arrive pour le brief oral`, 'system');
-        notify([b.oral_requested_by || b.assignees[0]], id, 'oral_ack', `${who} arrive pour le brief oral sur « ${b.project_name} »`);
-        logActivity(me, id, 'brief_oral_pris', '');
+        const t = one('SELECT * FROM tasks WHERE id = ? AND brief_id = ?', payload.task_id, id);
+        if (!t) throw httpError(404, 'Tâche introuvable');
+        run('DELETE FROM tasks WHERE id = ?', t.id);
+        logActivity(me, id, 'tache_supprimee', t.title);
+        break;
+      }
+      case 'finish': {
+        need(isOwner);
+        if (b.status === 'brouillon') throw httpError(400, 'Un brouillon ne peut pas être terminé');
+        stopTimersOnBrief(id);
+        run("UPDATE briefs SET status = 'termine', finished_at = ?, finished_by = ?, updated_at = ? WHERE id = ?", nowIso(), me, nowIso(), id);
+        postMessage(ch, null, `Projet terminé par ${who}. Le rapport de fin de projet est disponible.`, 'system');
+        notify(b.assignees, id, 'finished', `« ${b.project_name} » est terminé. Merci et bravo !`);
+        logActivity(me, id, 'projet_termine', b.project_name);
+        break;
+      }
+      case 'reopen': {
+        need(isOwner);
+        if (b.status !== 'termine') throw httpError(400, 'Ce projet n’est pas terminé');
+        run("UPDATE briefs SET status = 'en_cours', finished_at = NULL, finished_by = NULL, updated_at = ? WHERE id = ?", nowIso(), id);
+        postMessage(ch, null, `Projet rouvert par ${who}`, 'system');
+        notify(b.assignees, id, 'task', `${who} a rouvert « ${b.project_name} »`);
+        logActivity(me, id, 'projet_rouvert', '');
         break;
       }
       case 'reassign': {
@@ -221,8 +327,9 @@ export function briefAction(user, id, action, payload = {}) {
       case 'set_status': {
         if (!isAdmin) throw httpError(403, 'Réservé au directeur de création');
         const s = payload.status;
-        if (!['brouillon', 'envoye', 'en_cours', 'relecture', 'livre'].includes(s)) throw httpError(400, 'Statut inconnu');
-        run('UPDATE briefs SET status = ?, updated_at = ? WHERE id = ?', s, nowIso(), id);
+        if (!['brouillon', 'envoye', 'en_cours', 'relecture', 'livre', 'termine'].includes(s)) throw httpError(400, 'Statut inconnu');
+        if (s === 'termine') stopTimersOnBrief(id);
+        run('UPDATE briefs SET status = ?, finished_at = ?, updated_at = ? WHERE id = ?', s, s === 'termine' ? (b.finished_at || nowIso()) : null, nowIso(), id);
         postMessage(ch, null, `${who} a changé le statut du brief`, 'system');
         notify([b.created_by, ...b.assignees].filter((u) => u !== me), id, 'admin', `${who} a modifié le statut de « ${b.project_name} »`);
         logActivity(me, id, 'statut_force', s);
