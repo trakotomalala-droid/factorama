@@ -30,7 +30,7 @@ Pour que l'adresse soit facile à retenir (`http://factorama:8080` plutôt qu'un
 2. **Clic droit sur le zip → Propriétés**. En bas, cochez **Débloquer** si la case existe, puis OK.
    (Ça évite les messages d'avertissement de Windows à l'étape suivante.)
 3. Clic droit sur le zip → **Extraire tout…** → tapez `C:\` comme destination → **Extraire**.
-4. Renommez le dossier obtenu en `C:\FACTORAMA` (pas sur le Bureau, pas dans OneDrive).
+4. Vous obtenez le dossier `C:\FACTORAMA` (gardez-le là : pas sur le Bureau, pas dans OneDrive).
 
 ## Étape 4. Installer (un double-clic)
 
