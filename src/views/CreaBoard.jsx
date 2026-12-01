@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { TYPES } from '../lib/constants.js';
 import { dossierLabel, fmtMinutes, greeting, isDone } from '../lib/utils.js';
@@ -35,6 +36,7 @@ export default function CreaBoard() {
           {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
         </select>
       </div>
+      <UneStrip />
       <div className="card card-pad stack" style={{ gap: 10 }}>
         <div className="spread"><h2>Mon planning</h2><span className="small faint">Briefs oraux, tâches et deadlines des 3 prochaines semaines</span></div>
         <Agenda userId={me.id} />

@@ -7,6 +7,10 @@ const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLineca
 const paths = {
   home: <><rect x="3" y="3" width="7" height="8" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" /><rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="15" width="7" height="6" rx="2" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  gift: <><rect x="3" y="8" width="18" height="5" rx="1.5" /><path d="M5 13v7h14v-7M12 8v12M12 8S10.5 3.5 8 4.2 7.5 8 12 8zm0 0s1.5-4.5 4-3.8S16.5 8 12 8z" /></>,
+  pin: <path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8" />,
+  cake: <><path d="M4 21h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2zM4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 3 1 4 .5M12 12V8" /><path d="M12 4.5c.8.8.8 2 0 2.6-.8-.6-.8-1.8 0-2.6z" /></>,
+  medal: <><circle cx="12" cy="15" r="5.5" /><path d="M8.5 10.5 6 3h4l2 4 2-4h4l-2.5 7.5M12 12.5l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6" /></>,
   board: <><rect x="3" y="3" width="5" height="18" rx="1.5" /><rect x="10" y="3" width="5" height="12" rx="1.5" /><rect x="17" y="3" width="4" height="8" rx="1.5" /></>,
   folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />,
@@ -146,7 +150,7 @@ export function Chips({ options, value = [], onChange, single }) {
     </div>
   );
 }
-export function DropZone({ label = 'Ajouter des fichiers', onFiles, small }) {
+export function DropZone({ label = 'Ajouter des fichiers', onFiles, small, accept }) {
   const [over, setOver] = useState(false);
   return (
     <label
@@ -157,7 +161,7 @@ export function DropZone({ label = 'Ajouter des fichiers', onFiles, small }) {
       onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}
     >
       <Icon name="upload" size={16} /> {label}
-      <input type="file" multiple onChange={(e) => { onFiles([...e.target.files]); e.target.value = ''; }} />
+      <input type="file" multiple={!accept} accept={accept} onChange={(e) => { onFiles([...e.target.files]); e.target.value = ''; }} />
     </label>
   );
 }

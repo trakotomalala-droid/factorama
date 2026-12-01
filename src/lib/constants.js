@@ -275,7 +275,17 @@ export const FOLDERS = [
   { key: 'source', name: 'SOURCE', hint: 'logos, photos, textes, charte, brief' },
 ];
 
-export const ROLE_LABEL = { commercial: 'Commercial(e)', crea: 'Créa', admin: 'Directeur de création' };
+export const ROLE_LABEL = { commercial: 'Commercial(e)', crea: 'Créa', admin: 'Direction' };
+/** Libellés plus parlants dans le formulaire de compte. */
+export const ROLE_CHOICES = [['crea', 'Créa'], ['commercial', 'Commercial(e)'], ['admin', 'Direction (tous les droits)']];
+export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+export const POST_KIND = {
+  news: { label: 'Actu de l’agence', icon: 'spark' },
+  pub: { label: 'Pub du jour', icon: 'video' },
+  event: { label: 'Événement', icon: 'calendar' },
+  santa: { label: 'Secret Santa', icon: 'gift' },
+};
+export const BADGE_IDEAS = [['🦄', 'Licorne créative'], ['🔥', 'En feu'], ['🧯', 'Pompier de l’urgence'], ['🎨', 'Œil de lynx'], ['🤝', 'Super collègue'], ['🍰', 'Roi / reine du goûter'], ['🐢', 'Zen absolu'], ['🎤', 'Pitch de légende']];
 
 /* ---------- Présence et absences ---------- */
 export const PRESENCE = {

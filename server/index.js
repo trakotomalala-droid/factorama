@@ -11,6 +11,7 @@ import {
   uid, nowIso, localDay, publicUser, hashPassword, checkPassword, getBrief, serializeBrief, pickBriefData,
   briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName, BRIEF_KINDS, ORAL_RE,
 } from './store.js';
+import { BIRTH_RE, POST_KINDS, IMG_DIR, saveImage, dropImage, listPosts, santaFor, santaDraw, santaCancel, listBadges, birthdayTick, monthKey } from './social.js';
 
 const DIST = path.join(ROOT, 'dist');
 const MIME = {
@@ -98,7 +99,10 @@ function bootstrap(user) {
   return {
     me: publicUser(user),
     users: all('SELECT * FROM users ORDER BY full_name').map(publicUser),
-    clients: all('SELECT * FROM clients ORDER BY name COLLATE NOCASE'),
+    // Le carnet clients (contacts, notes) est réservé aux commerciaux et à la direction : les créas ne voient que l'essentiel.
+    clients: all('SELECT * FROM clients ORDER BY name COLLATE NOCASE').map((c) => (user.role === 'crea'
+      ? { id: c.id, name: c.name, sector: c.sector, charte_url: c.charte_url, logo_path: c.logo_path }
+      : { ...c, contacts: safeJson(c.contacts, []) })),
     briefs,
     messages,
     reads,
@@ -111,6 +115,9 @@ function bootstrap(user) {
     gifs: all('SELECT id, name, mime, uploaded_by, created_at FROM gifs ORDER BY created_at DESC'),
     activity: isAdmin ? all('SELECT * FROM activity WHERE created_at >= ? ORDER BY id DESC LIMIT 5000', since) : [],
     settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), ...(isAdmin ? { urls: officeUrls() } : {}) },
+    posts: listPosts(),
+    santa: santaFor(user),
+    badges: listBadges(),
     server_time: nowIso(),
   };
 }
@@ -164,8 +171,9 @@ route('GET', '/api/bootstrap', (req, res, { user }) => bootstrap(user));
 route('PATCH', '/api/me', async (req, res, { user }) => {
   const b = await readJson(req);
   const prefs = b.prefs ? JSON.stringify({ ...safeJson(user.prefs, {}), ...b.prefs }) : user.prefs;
-  run('UPDATE users SET full_name = ?, job_title = ?, avatar_color = ?, prefs = ? WHERE id = ?',
-    (b.full_name ?? user.full_name).trim() || user.full_name, b.job_title ?? user.job_title, b.avatar_color ?? user.avatar_color, prefs, user.id);
+  if (b.birth_date !== undefined && b.birth_date !== '' && !BIRTH_RE.test(b.birth_date)) throw httpError(400, 'Date d’anniversaire invalide');
+  run('UPDATE users SET full_name = ?, job_title = ?, avatar_color = ?, prefs = ?, birth_date = ? WHERE id = ?',
+    (b.full_name ?? user.full_name).trim() || user.full_name, b.job_title ?? user.job_title, b.avatar_color ?? user.avatar_color, prefs, b.birth_date ?? user.birth_date ?? '', user.id);
   return { ok: true };
 });
 route('POST', '/api/me/presence', async (req, res, { user }) => {
@@ -189,7 +197,7 @@ route('POST', '/api/me/avatar', async (req, res, { user }) => {
   const file = path.join(dir, `${user.id}.${type.split('/')[1]}`);
   for (const f of fs.readdirSync(dir)) if (f.startsWith(user.id)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(file, buf);
-  run('UPDATE users SET avatar_path = ? WHERE id = ?', path.basename(file) + '?v=' + Date.now(), user.id);
+  run('UPDATE users SET avatar_path = ?, avatar_at = ? WHERE id = ?', path.basename(file) + '?v=' + Date.now(), nowIso(), user.id);
   return { ok: true };
 });
 route('GET', '/api/avatars/:file', (req, res, { params }) => {
@@ -201,7 +209,8 @@ route('GET', '/api/avatars/:file', (req, res, { params }) => {
 });
 
 /* --- Comptes (directeur de création) --- */
-const adminOnly = (user) => { if (user.role !== 'admin') throw httpError(403, 'Réservé au directeur de création'); };
+const adminOnly = (user) => { if (user.role !== 'admin') throw httpError(403, 'Réservé à la direction'); };
+const cleanBirth = (v) => { if (v === undefined) return undefined; if (v && !BIRTH_RE.test(v)) throw httpError(400, 'Date d’anniversaire invalide (jour et mois)'); return v || ''; };
 route('POST', '/api/users', async (req, res, { user }) => {
   adminOnly(user);
   const b = await readJson(req);
@@ -210,8 +219,8 @@ route('POST', '/api/users', async (req, res, { user }) => {
   if (String(b.password || '').length < 8) throw httpError(400, 'Mot de passe provisoire : 8 caractères minimum');
   if (one('SELECT 1 FROM users WHERE email = ?', b.email.trim())) throw httpError(400, 'Cette adresse e-mail est déjà utilisée');
   const id = uid();
-  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, must_change_password) VALUES (?, ?, ?, ?, ?, ?, 1)',
-    id, b.email.trim(), b.full_name.trim(), b.role, b.job_title || '', hashPassword(b.password));
+  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, must_change_password, birth_date, takes_briefs) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+    id, b.email.trim(), b.full_name.trim(), b.role, b.job_title || '', hashPassword(b.password), cleanBirth(b.birth_date) || '', b.takes_briefs === false ? 0 : 1);
   logActivity(user.id, null, 'compte_cree', b.full_name);
   return { id };
 });
@@ -220,8 +229,11 @@ route('PATCH', '/api/users/:id', async (req, res, { user, params }) => {
   const b = await readJson(req);
   const u = one('SELECT * FROM users WHERE id = ?', params.id); if (!u) throw httpError(404, 'Compte introuvable');
   if (u.id === user.id && (b.role && b.role !== 'admin' || b.active === false)) throw httpError(400, 'Vous ne pouvez pas retirer vos propres droits administrateur');
-  run('UPDATE users SET full_name = ?, role = ?, job_title = ?, active = ? WHERE id = ?',
-    b.full_name ?? u.full_name, b.role ?? u.role, b.job_title ?? u.job_title, b.active === undefined ? u.active : (b.active ? 1 : 0), u.id);
+  if (b.role && !['commercial', 'crea', 'admin'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
+  const birth = cleanBirth(b.birth_date);
+  run('UPDATE users SET full_name = ?, role = ?, job_title = ?, active = ?, birth_date = ?, takes_briefs = ? WHERE id = ?',
+    b.full_name ?? u.full_name, b.role ?? u.role, b.job_title ?? u.job_title, b.active === undefined ? u.active : (b.active ? 1 : 0),
+    birth ?? u.birth_date ?? '', b.takes_briefs === undefined ? u.takes_briefs : (b.takes_briefs ? 1 : 0), u.id);
   if (b.active === false) run('DELETE FROM sessions WHERE user_id = ?', u.id);
   logActivity(user.id, null, 'compte_modifie', u.full_name);
   return { ok: true };
@@ -243,22 +255,119 @@ route('PATCH', '/api/settings', async (req, res, { user }) => {
 });
 
 /* --- Clients --- */
+const clientEditor = (user) => { if (user.role === 'crea') throw httpError(403, 'Le carnet clients est réservé aux commerciaux et à la direction'); };
+const cleanContacts = (list) => JSON.stringify((Array.isArray(list) ? list : []).slice(0, 20).map((c) => ({
+  name: String(c?.name || '').slice(0, 80), role: String(c?.role || '').slice(0, 80), phone: String(c?.phone || '').slice(0, 40), email: String(c?.email || '').slice(0, 120),
+})).filter((c) => c.name || c.phone || c.email));
 route('POST', '/api/clients', async (req, res, { user }) => {
+  clientEditor(user);
   const b = await readJson(req);
   if (!b.name?.trim()) throw httpError(400, 'Nom du client requis');
   const id = uid();
-  run('INSERT INTO clients (id, name, contact, email, phone, sector, charte_url, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, b.name.trim(), b.contact || '', b.email || '', b.phone || '', b.sector || '', b.charte_url || '', b.notes || '', user.id);
+  run('INSERT INTO clients (id, name, contact, email, phone, sector, charte_url, notes, created_by, contacts, address, website) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, b.name.trim(), b.contact || '', b.email || '', b.phone || '', b.sector || '', b.charte_url || '', b.notes || '', user.id, cleanContacts(b.contacts), b.address || '', b.website || '');
   logActivity(user.id, null, 'client_cree', b.name);
   return one('SELECT * FROM clients WHERE id = ?', id);
 });
-route('PATCH', '/api/clients/:id', async (req, res, { params }) => {
+route('PATCH', '/api/clients/:id', async (req, res, { user, params }) => {
+  clientEditor(user);
   const b = await readJson(req);
   const c = one('SELECT * FROM clients WHERE id = ?', params.id); if (!c) throw httpError(404, 'Client introuvable');
   const v = { ...c, ...b };
-  run('UPDATE clients SET name = ?, contact = ?, email = ?, phone = ?, sector = ?, charte_url = ?, notes = ? WHERE id = ?', v.name, v.contact, v.email, v.phone, v.sector, v.charte_url, v.notes, c.id);
+  if (!String(v.name || '').trim()) throw httpError(400, 'Nom du client requis');
+  run('UPDATE clients SET name = ?, contact = ?, email = ?, phone = ?, sector = ?, charte_url = ?, notes = ?, contacts = ?, address = ?, website = ? WHERE id = ?',
+    String(v.name).trim(), v.contact || '', v.email || '', v.phone || '', v.sector || '', v.charte_url || '', v.notes || '', b.contacts === undefined ? c.contacts : cleanContacts(b.contacts), v.address || '', v.website || '', c.id);
   return { ok: true };
 });
+
+route('POST', '/api/clients/:id/logo', async (req, res, { user, params }) => {
+  clientEditor(user);
+  const c = one('SELECT * FROM clients WHERE id = ?', params.id); if (!c) throw httpError(404, 'Client introuvable');
+  const name = saveImage(await readBody(req, 3 * 1024 * 1024), req.headers['content-type'], 'logo');
+  dropImage(c.logo_path);
+  run('UPDATE clients SET logo_path = ? WHERE id = ?', name, c.id);
+  return { ok: true };
+});
+route('DELETE', '/api/clients/:id/logo', (req, res, { user, params }) => {
+  clientEditor(user);
+  const c = one('SELECT * FROM clients WHERE id = ?', params.id); if (!c) throw httpError(404, 'Client introuvable');
+  dropImage(c.logo_path); run('UPDATE clients SET logo_path = NULL WHERE id = ?', c.id);
+  return { ok: true };
+});
+route('GET', '/api/images/:file', (req, res, { params }) => {
+  const f = path.join(IMG_DIR(), path.basename(params.file));
+  if (!fs.existsSync(f)) throw httpError(404, 'Image introuvable');
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'private, max-age=604800, immutable' });
+  fs.createReadStream(f).pipe(res);
+  return null;
+});
+
+/* --- À la une, Secret Santa, badges --- */
+route('POST', '/api/posts', async (req, res, { user }) => {
+  const b = await readJson(req);
+  const kind = POST_KINDS.includes(b.kind) && b.kind !== 'santa' ? b.kind : 'news';
+  const title = String(b.title || '').trim();
+  if (!title) throw httpError(400, 'Donnez un titre');
+  const url = String(b.url || '').trim();
+  if (url && !/^https?:\/\//i.test(url)) throw httpError(400, 'Le lien doit commencer par http:// ou https://');
+  if (b.event_date && !/^\d{4}-\d{2}-\d{2}$/.test(b.event_date)) throw httpError(400, 'Date invalide');
+  const id = uid();
+  run('INSERT INTO posts (id, kind, title, body, url, pinned, event_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id, kind, title.slice(0, 140), String(b.body || '').slice(0, 2000), url.slice(0, 500), b.pinned && user.role === 'admin' ? 1 : 0, b.event_date || null, user.id);
+  logActivity(user.id, null, 'post_publie', title.slice(0, 140));
+  return { id };
+});
+const postOwner = (user, id) => {
+  const p = one('SELECT * FROM posts WHERE id = ?', id); if (!p) throw httpError(404, 'Publication introuvable');
+  if (p.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seule la personne qui a publié (ou la direction) peut faire cela');
+  return p;
+};
+route('POST', '/api/posts/:id/image', async (req, res, { user, params }) => {
+  const p = postOwner(user, params.id);
+  const name = saveImage(await readBody(req, 5 * 1024 * 1024), req.headers['content-type'], 'une');
+  dropImage(p.image_path);
+  run('UPDATE posts SET image_path = ? WHERE id = ?', name, p.id);
+  return { ok: true };
+});
+route('PATCH', '/api/posts/:id', async (req, res, { user, params }) => {
+  const p = postOwner(user, params.id);
+  const b = await readJson(req);
+  if (b.pinned !== undefined && user.role !== 'admin') throw httpError(403, 'Seule la direction peut épingler');
+  run('UPDATE posts SET pinned = ? WHERE id = ?', b.pinned === undefined ? p.pinned : (b.pinned ? 1 : 0), p.id);
+  return { ok: true };
+});
+route('DELETE', '/api/posts/:id', (req, res, { user, params }) => {
+  const p = postOwner(user, params.id);
+  dropImage(p.image_path);
+  run('DELETE FROM posts WHERE id = ?', p.id);
+  if (p.kind === 'santa') santaCancel();
+  return { ok: true };
+});
+route('POST', '/api/posts/:id/react', async (req, res, { user, params }) => {
+  const b = await readJson(req);
+  const emoji = String(b.emoji || '').slice(0, 16);
+  if (!emoji || !one('SELECT 1 FROM posts WHERE id = ?', params.id)) throw httpError(400, 'Réaction impossible');
+  if (one('SELECT 1 FROM post_reactions WHERE post_id = ? AND user_id = ? AND emoji = ?', params.id, user.id, emoji)) run('DELETE FROM post_reactions WHERE post_id = ? AND user_id = ? AND emoji = ?', params.id, user.id, emoji);
+  else run('INSERT INTO post_reactions (post_id, user_id, emoji) VALUES (?, ?, ?)', params.id, user.id, emoji);
+  return { ok: true };
+});
+route('POST', '/api/santa', async (req, res, { user }) => {
+  adminOnly(user);
+  const r = santaDraw(user, await readJson(req));
+  logActivity(user.id, null, 'santa_tirage', `${r.count} participants`);
+  return r;
+});
+route('DELETE', '/api/santa', (req, res, { user }) => { adminOnly(user); santaCancel(); return { ok: true }; });
+route('POST', '/api/badges', async (req, res, { user }) => {
+  adminOnly(user);
+  const b = await readJson(req);
+  const label = String(b.label || '').trim(); const emoji = String(b.emoji || '').trim().slice(0, 16);
+  if (!label || !emoji || !one('SELECT 1 FROM users WHERE id = ? AND active = 1', b.user_id)) throw httpError(400, 'Choisissez la personne, l’emoji et le nom du badge');
+  run('INSERT INTO badges (id, user_id, emoji, label, month, given_by) VALUES (?, ?, ?, ?, ?, ?)', uid(), b.user_id, emoji, label.slice(0, 60), monthKey(), user.id);
+  notify([b.user_id], null, 'badge', `${emoji} Nouveau badge du mois : « ${label.slice(0, 60)} », décerné par ${user.full_name}. Il brille sous votre photo !`, 'home');
+  return { ok: true };
+});
+route('DELETE', '/api/badges/:id', (req, res, { user, params }) => { adminOnly(user); run('DELETE FROM badges WHERE id = ?', params.id); return { ok: true }; });
 
 /* --- Briefs --- */
 function setAssignees(id, ids) {
@@ -283,7 +392,7 @@ route('POST', '/api/briefs', async (req, res, { user }) => {
 });
 route('PATCH', '/api/briefs/:id', async (req, res, { user, params }) => {
   const cur = one('SELECT * FROM briefs WHERE id = ?', params.id); if (!cur) throw httpError(404, 'Brief introuvable');
-  if (cur.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seul l’auteur du brief ou le directeur de création peut le modifier');
+  if (cur.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seul l’auteur du brief ou la direction peut le modifier');
   const b = await readJson(req);
   const data = { ...safeJson(cur.data, {}), ...pickBriefData(b) };
   const oralAt = b.oral_at === undefined ? cur.oral_at : cleanOral(b.oral_at);
@@ -627,9 +736,10 @@ process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 
 const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* déjà parti */ } process.exit(0); };
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
-setInterval(() => { dailyReportTick(); oralTick(); }, 30000);
+setInterval(() => { dailyReportTick(); oralTick(); if (birthdayTick()) broadcast(); }, 30000);
 dailyReportTick();
 oralTick();
+if (birthdayTick()) broadcast();
 backupTick();
 setInterval(backupTick, 3600 * 1000);
 setInterval(() => run('DELETE FROM sessions WHERE expires_at < ?', nowIso()), 3600 * 1000);

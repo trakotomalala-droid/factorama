@@ -61,6 +61,10 @@ export const isDone = (b) => b?.status === 'livre' || b?.status === 'termine';
 export const isActive = (b) => ['envoye', 'en_cours', 'relecture'].includes(b?.status);
 
 /** Brief oral : « mar. 2 déc. à 10 h 00 · Terrasse » */
+/** « MM-JJ » → « 14 février ». */
+export const fmtBirth = (md) => (md && /^\d{2}-\d{2}$/.test(md) ? new Date(`2000-${md}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '');
+/** Les personnes qui peuvent recevoir un brief : créas, et la direction qui le souhaite. */
+export const canTakeBriefs = (u) => u.active && (u.role === 'crea' || (u.role === 'admin' && u.takes_briefs !== 0 && u.takes_briefs !== false));
 export function fmtOral(b) {
   if (!b?.oral_at) return 'à planifier';
   const [d, t] = b.oral_at.split('T');

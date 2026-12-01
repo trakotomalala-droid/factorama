@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { AVATAR_COLORS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
+import { AVATAR_COLORS, MONTHS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
+import { BadgeRow } from '../components/Social.jsx';
 import { Avatar, Btn, Field, Icon } from '../components/ui.jsx';
 
 function Toggle({ label, hint, checked, onChange }) {
@@ -15,7 +16,7 @@ function Toggle({ label, hint, checked, onChange }) {
 
 export default function Profile() {
   const { me, run, toast, prefs } = useApp();
-  const [f, setF] = useState({ full_name: me.full_name, job_title: me.job_title || '' });
+  const [f, setF] = useState({ full_name: me.full_name, job_title: me.job_title || '', birth_date: me.birth_date || '' });
   const [note, setNote] = useState(me.presence_note || '');
   const [pw, setPw] = useState({ current: '', next: '', next2: '' });
   const setPref = (k, v) => run(() => api.updateMe({ prefs: { [k]: v } }));
@@ -29,8 +30,9 @@ export default function Profile() {
         <div className="card card-pad stack">
           <h2>Profil</h2>
           <div className="row" style={{ gap: 18 }}>
-            <Avatar person={me} big />
+            <span className="stack" style={{ gap: 6, alignItems: 'center' }}><Avatar person={me} big /><BadgeRow userId={me.id} max={6} /></span>
             <div className="stack" style={{ gap: 8 }}>
+              <span className="small muted">Plus c’est fou, plus c’est super : déguisement, grimace, filtre absurde…</span>
               <label className="drop" style={{ padding: '7px 12px' }}><Icon name="camera" size={15} /> Changer de photo
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; if (file.size > 3 * 1048576) { toast('Photo trop lourde (3 Mo maximum)'); return; } run(() => api.uploadAvatar(file), 'Photo mise à jour'); }} />
               </label>
@@ -42,6 +44,12 @@ export default function Profile() {
           <div className="fields">
             <Field label="Prénom et nom" htmlFor="p-n"><input id="p-n" className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
             <Field label="Fonction" htmlFor="p-j"><input id="p-j" className="input" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} placeholder="Ex. Graphiste senior" /></Field>
+            <Field label="Mon anniversaire" hint="Jour et mois : Brio vous le souhaitera en grand.">
+              <span className="row" style={{ gap: 6 }}>
+                <select className="input" aria-label="Jour d’anniversaire" value={f.birth_date.slice(3)} onChange={(e) => setF({ ...f, birth_date: e.target.value ? `${f.birth_date.slice(0, 2) || '01'}-${e.target.value}` : '' })}><option value="">Jour</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{i + 1}</option>)}</select>
+                <select className="input" aria-label="Mois d’anniversaire" value={f.birth_date.slice(0, 2)} onChange={(e) => setF({ ...f, birth_date: e.target.value ? `${e.target.value}-${f.birth_date.slice(3) || '01'}` : '' })}><option value="">Mois</option>{MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}</select>
+              </span>
+            </Field>
           </div>
           <Btn kind="dark" style={{ alignSelf: 'flex-start' }} disabled={!f.full_name.trim()} onClick={() => run(() => api.updateMe(f), 'Profil enregistré')}>Enregistrer</Btn>
 

@@ -52,6 +52,19 @@ export const api = {
 
   createClient: (b) => post('/api/clients', b),
   updateClient: (id, b) => patch(`/api/clients/${id}`, b),
+  uploadClientLogo: (id, file) => upload(`/api/clients/${id}/logo`, file),
+  removeClientLogo: (id) => del(`/api/clients/${id}/logo`),
+  imageUrl: (name) => `/api/images/${encodeURIComponent(name)}`,
+
+  createPost: (b) => post('/api/posts', b),
+  uploadPostImage: (id, file) => upload(`/api/posts/${id}/image`, file),
+  updatePost: (id, b) => patch(`/api/posts/${id}`, b),
+  deletePost: (id) => del(`/api/posts/${id}`),
+  reactPost: (id, emoji) => post(`/api/posts/${id}/react`, { emoji }),
+  santaDraw: (b) => post('/api/santa', b),
+  santaCancel: () => del('/api/santa'),
+  giveBadge: (b) => post('/api/badges', b),
+  removeBadge: (id) => del(`/api/badges/${id}`),
 
   createBrief: (b) => post('/api/briefs', b),
   updateBrief: (id, b) => patch(`/api/briefs/${id}`, b),

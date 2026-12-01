@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { dossierLabel, fmtOral, greeting, isDone, searchText } from '../lib/utils.js';
@@ -67,6 +68,7 @@ export default function ComDashboard() {
         </div>
         <Btn kind="dark" arrow onClick={() => go('new')}>Nouveau brief</Btn>
       </div>
+      <UneStrip />
 
       <UpcomingOrals briefs={mine} />
 

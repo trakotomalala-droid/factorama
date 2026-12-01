@@ -40,6 +40,9 @@ if (fresh) {
     run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, avatar_color, presence, presence_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       U[k], `${k}@facto.demo`, name, role, title, PW, color, presence, at(0, 8, 30), at(60));
   }
+  // Anniversaires : Rivo fête le sien aujourd'hui (Brio fait la fête à sa connexion), Andry n'a pas encore donné sa date.
+  const md = (daysAhead) => { const d = new Date(now); d.setDate(d.getDate() + daysAhead); return localDay(d).slice(5); };
+  for (const [k, n] of [['rivo', 0], ['hanta', 5], ['mika', 19], ['lalaina', 34], ['fanja', 140]]) run('UPDATE users SET birth_date = ? WHERE id = ?', md(n), U[k]);
   run("UPDATE users SET presence_note = 'retour 14 h' WHERE id = ?", U.lalaina);
   run("UPDATE users SET presence_note = 'chez Hôtel Lavaka' WHERE id = ?", U.hanta);
   const byId = Object.fromEntries(Object.entries(U).map(([k, v]) => [k, one('SELECT * FROM users WHERE id = ?', v)]));
@@ -57,6 +60,14 @@ if (fresh) {
     C[k] = uid();
     run('INSERT INTO clients (id, name, sector, contact, charte_url, created_by, created_at) VALUES (?,?,?,?,?,?,?)', C[k], name, sector, contact, charte, U.hanta, at(58));
   }
+  const contacts = {
+    soa: [{ name: 'Mme Soa', role: 'Gérante', phone: '034 00 000 01', email: 'soa@patisserie-soa.mg' }],
+    tsena: [{ name: 'M. Tojo', role: 'Responsable promo', phone: '034 00 000 12', email: 'tojo@tsena.mg' }, { name: 'Mme Nirina', role: 'Directrice marketing', phone: '032 00 000 13', email: 'nirina@tsena.mg' }],
+    mamy: [{ name: 'Mme Lova', role: 'Cheffe de marque', phone: '033 00 000 21', email: 'lova@biscuiterie-mamy.mg' }, { name: 'M. Rado', role: 'Directeur commercial', phone: '034 00 000 22', email: '' }],
+    lavaka: [{ name: 'Service communication', role: '', phone: '020 22 000 30', email: 'com@hotel-lavaka.mg' }],
+  };
+  for (const [k, list] of Object.entries(contacts)) run('UPDATE clients SET contacts = ?, contact = ?, phone = ?, email = ? WHERE id = ?', JSON.stringify(list), list[0].name, list[0].phone, list[0].email, C[k]);
+  run("UPDATE clients SET address = 'Route des Hydrocarbures, Antananarivo', website = 'https://www.example.com' WHERE id = ?", C.tsena);
 
   const img = (n) => fs.readFileSync(path.join(ROOT, 'server', 'demo', `${n}.jpg`));
   // Un brief : création puis gestes métier successifs, chacun daté dans le passé.
@@ -209,12 +220,26 @@ if (fresh) {
   run('INSERT INTO leaves (id, user_id, start_date, end_date, kind, note, created_by) VALUES (?,?,?,?,?,?,?)', uid(), U.fanja, day(-2), day(-2), 'formation', 'Formation LinkedIn Ads', U.fanja);
   run('INSERT INTO leaves (id, user_id, start_date, end_date, kind, note, created_by) VALUES (?,?,?,?,?,?,?)', uid(), U.andry, day(-15), day(-19), 'conge', '', U.mika);
 
+  // À la une
+  const post = (kind, title, body, url, by, daysAgo, h, extra = {}) => run('INSERT INTO posts (id, kind, title, body, url, pinned, event_date, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    uid(), kind, title, body, url, extra.pinned ? 1 : 0, extra.date || null, U[by], at(daysAgo, h));
+  post('news', 'Bienvenue sur FACTORAMA !', 'Briefs, projets, temps, messages : tout est ici, sur le serveur du bureau. Posez vos questions à Brio (en bas à droite).', '', 'mika', 3, 9, { pinned: true });
+  post('news', 'On a gagné la campagne de Noël Biscuiterie Mamy 🎄', 'Six pièces, de la TV aux goodies. Bravo à toute l’équipe, on attaque !', '', 'hanta', 1, 11);
+  post('event', 'Afterwork de fin d’année', 'Vendredi sur la terrasse, à partir de 18 h. Ramenez votre meilleure playlist.', '', 'fanja', 0, 9, { date: day(-4) });
+  post('pub', 'La pub du jour : un détournement de packaging génial', 'Repéré sur Creapills, parfait pour nos idées de goodies Noël.', 'https://creapills.com', 'rivo', 0, 8);
+  run('INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE kind = ?', U.lalaina, '🔥', 'pub');
+  run('INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE kind = ?', U.andry, '😂', 'pub');
+  run("INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, '🎉' FROM posts WHERE title LIKE 'On a gagné%'", U.mika);
+  // Un badge décerné à la main ce mois-ci
+  run('INSERT INTO badges (id, user_id, emoji, label, month, given_by) VALUES (?,?,?,?,?,?)', uid(), U.lalaina, '🧯', 'Pompière de l’urgence', localDay(now).slice(0, 7), U.mika);
+
   // Un modèle d'équipe
   run('INSERT INTO templates (id, name, description, data, created_by, shared) VALUES (?,?,?,?,?,1)', uid(), 'Promo mensuelle Tsena', 'Affiches 40×60, posts et spot radio, en malgache',
     JSON.stringify(D({ types: ['print', 'digital', 'radio'], objectifs: ['Promotion / soldes'], langues: ['Malagasy'], ton: ['Dynamique'], canaux: ['Affichage urbain', 'Radio', 'Facebook'], deliverables: [del('print', 'Affiche 40×60', '400×600 mm', 2), del('digital', 'Post carré', '1080×1080 px', 4), del('radio', 'Spot 30 s', 'audio')], details: { print: { impression: 'Quadri (CMJN)' }, radio: { duree: '30 s' } } })), U.fanja);
 
   setSetting('agency', 'Facto');
   setSetting('last_daily_report', localDay(now)); // pas de rafale de notifications au démarrage de la démo
+  setSetting('last_birthday_day', ''); // l'anniversaire du jour est annoncé dès le lancement
   console.log('\n  Démo FACTORAMA créée. Comptes (mot de passe : demo1234) :');
   for (const [k, , role] of users) console.log(`   - ${k}@facto.demo  (${role})`);
 }

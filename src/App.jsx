@@ -9,6 +9,8 @@ import Notifications from './components/Notifications.jsx';
 import { Confetti } from './components/ui.jsx';
 import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
+import Une from './views/Une.jsx';
+import { BirthdayParty } from './components/Social.jsx';
 import Clients from './views/Clients.jsx';
 import CreaBoard from './views/CreaBoard.jsx';
 import Folders from './views/Folders.jsx';
@@ -24,13 +26,13 @@ import Accounts from './views/Accounts.jsx';
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const EMPTY = { users: [], clients: [], briefs: [], messages: [], reads: {}, notifications: [], time: [], leaves: [], templates: [], gifs: [], activity: [], settings: {} };
+const EMPTY = { users: [], clients: [], briefs: [], messages: [], reads: {}, notifications: [], time: [], leaves: [], templates: [], gifs: [], activity: [], settings: {}, posts: [], badges: [], santa: null };
 
 /** Les pages de chaque rôle, dans l'ordre du menu. */
 export const NAV = {
-  commercial: [['dash', 'Mes briefs', 'home'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
-  crea: [['board', 'Mon tableau', 'board'], ['folders', 'Mes dossiers projet', 'folder'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
-  admin: [['pilotage', 'Pilotage', 'gauge'], ['briefs', 'Tous les briefs', 'list'], ['report', 'Rapport mensuel', 'chart'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Temps de l’équipe', 'clock'], ['team', 'Équipe', 'team'], ['accounts', 'Comptes', 'key']],
+  commercial: [['dash', 'Mes briefs', 'home'], ['home', 'À la une', 'spark'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
+  crea: [['board', 'Mon tableau', 'board'], ['home', 'À la une', 'spark'], ['folders', 'Mes dossiers projet', 'folder'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
+  admin: [['pilotage', 'Pilotage', 'gauge'], ['home', 'À la une', 'spark'], ['briefs', 'Tous les briefs', 'list'], ['report', 'Rapport mensuel', 'chart'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Temps de l’équipe', 'clock'], ['team', 'Équipe', 'team'], ['accounts', 'Comptes', 'key']],
 };
 
 export default function App() {
@@ -151,7 +153,7 @@ export default function App() {
     dash: <ComDashboard />, new: <NewBrief seed={seed} tick={navTick} key={JSON.stringify(seed)} />, clients: <Clients />,
     board: <CreaBoard />, folders: <Folders />,
     chat: <Chat seed={seed} />, time: <TimeView seed={seed} />, team: <Team />, me: <Profile />,
-    pilotage: <Pilotage />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
+    pilotage: <Pilotage />, home: <Une />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
   };
   const allowed = [...NAV[me.role].map((x) => x[0]), 'me'];
   const current = allowed.includes(view) ? view : NAV[me.role][0][0];
@@ -169,6 +171,7 @@ export default function App() {
       {openId && <BriefDrawer id={openId} onClose={() => setOpenId(null)} />}
       {prefs.brio !== false && <Mascot view={current} event={event} shift={!!openId} />}
       {confetti > 0 && <Confetti key={confetti} />}
+      <BirthdayParty key={me.id} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </Ctx.Provider>
   );

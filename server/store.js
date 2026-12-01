@@ -314,7 +314,7 @@ export function briefAction(user, id, action, payload = {}) {
       }
       case 'reassign': {
         need(isOwner);
-        const ids = (payload.assignees || []).filter((u) => one("SELECT 1 FROM users WHERE id = ? AND role IN ('crea','admin') AND active = 1", u));
+        const ids = (payload.assignees || []).filter((u) => one("SELECT 1 FROM users WHERE id = ? AND role IN ('crea','admin') AND active = 1 AND takes_briefs = 1", u));
         if (!ids.length) throw httpError(400, 'Choisissez au moins un créa');
         run('DELETE FROM brief_assignees WHERE brief_id = ?', id);
         for (const u of ids) run('INSERT INTO brief_assignees (brief_id, user_id) VALUES (?, ?)', id, u);
@@ -325,7 +325,7 @@ export function briefAction(user, id, action, payload = {}) {
         break;
       }
       case 'set_status': {
-        if (!isAdmin) throw httpError(403, 'Réservé au directeur de création');
+        if (!isAdmin) throw httpError(403, 'Réservé à la direction');
         const s = payload.status;
         if (!['brouillon', 'envoye', 'en_cours', 'relecture', 'livre', 'termine'].includes(s)) throw httpError(400, 'Statut inconnu');
         if (s === 'termine') stopTimersOnBrief(id);

@@ -7,7 +7,7 @@ import {
   BRIEF_KINDS, BUILTIN_TEMPLATES, CAMPAIGN_MEDIA, CANAUX, CHECKLIST, CIBLES, CTAS, CUSTOM_SECTIONS, FORMATS, LANGUES, OBJECTIFS, ORAL_PLACES,
   SPEED_NATURES, STRATEGY_FIELDS, TONS, TYPES,
 } from '../lib/constants.js';
-import { briefChecks, fmtDate, fmtOral, kindSections, localISO, todayISO } from '../lib/utils.js';
+import { briefChecks, canTakeBriefs, fmtDate, fmtOral, kindSections, localISO, todayISO } from '../lib/utils.js';
 import { Btn, Chips, DropZone, Field, Icon, TYPE_ICON } from '../components/ui.jsx';
 
 const DATA_KEYS = ['types', 'details', 'deliverables', 'objectif', 'objectifs', 'cible', 'cibles', 'message', 'ton', 'eviter', 'refs', 'charte_url',
@@ -216,7 +216,7 @@ export default function NewBrief({ seed, tick }) {
   const pct = Math.round((done / checks.length) * 100);
   const ready = done === checks.length;
   const stepDone = (i) => { const secs = steps[i - 1][1]; const mine = checks.filter((c) => secs.includes(c[2])); return mine.length > 0 && mine.every((c) => c[1]); };
-  const creas = data.users.filter((p) => p.active && (p.role === 'crea' || p.role === 'admin')).sort((a, b) => (a.role === 'admin') - (b.role === 'admin'));
+  const creas = data.users.filter(canTakeBriefs).sort((a, b) => (a.role === 'admin') - (b.role === 'admin'));
   const client = data.clients.find((c) => c.id === d.client_id);
   const isDraft = !existing || existing.status === 'brouillon';
   const builtin = BUILTIN_TEMPLATES.map((t) => ({ ...t, builtin: true }));

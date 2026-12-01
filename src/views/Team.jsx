@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
+import { BadgeRow } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { LEAVE_KINDS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { useNow } from '../components/Sidebar.jsx';
-import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, leaveToday, localISO, todayISO } from '../lib/utils.js';
+import { entryMinutes, fmtDate, fmtDateTime, fmtMinutes, leaveToday, localISO, todayISO, fmtBirth } from '../lib/utils.js';
 import { Avatar, Btn, Field, Icon, Modal, PresencePill } from '../components/ui.jsx';
 
 function LeaveForm({ onClose }) {
@@ -88,7 +89,7 @@ export default function Team() {
           return (
             <div key={u.id} className={`card card-pad team-card ${u.id === me.id ? 'me' : ''}`}>
               <div className="row"><Avatar person={u} big presence={leave ? 'conge' : u.presence} />
-                <div style={{ minWidth: 0 }}><b>{u.full_name}{u.id === me.id ? ' (moi)' : ''}</b><span className="small muted">{u.job_title || ROLE_LABEL[u.role]}</span></div></div>
+                <div style={{ minWidth: 0 }}><b>{u.full_name}{u.id === me.id ? ' (moi)' : ''}</b><span className="small muted">{u.job_title || ROLE_LABEL[u.role]}{u.birth_date ? ` · 🎂 ${fmtBirth(u.birth_date)}` : ''}</span><BadgeRow userId={u.id} /></div></div>
               <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                 {leave ? <span className="pill t-crit">{LEAVE_KINDS[leave.kind]} jusqu’au {fmtDate(leave.end_date)}</span> : <PresencePill presence={u.presence} note={u.presence_note} />}
                 {u.presence_at && !leave && <span className="small faint">depuis {fmtDateTime(u.presence_at)}</span>}

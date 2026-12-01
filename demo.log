@@ -1,0 +1,16 @@
+
+  Démo FACTORAMA créée. Comptes (mot de passe : demo1234) :
+   - mika@facto.demo  (admin)
+   - hanta@facto.demo  (commercial)
+   - fanja@facto.demo  (commercial)
+   - rivo@facto.demo  (crea)
+   - lalaina@facto.demo  (crea)
+   - andry@facto.demo  (crea)
+
+  FACTORAMA est lancé (01/12/2026 14:34:14).
+  Sur ce poste :        http://localhost:8081
+  Sur le réseau Facto : http://vm:8081
+                        http://192.0.2.2:8081
+  Données :             /home/user/factorama/data-demo
+  Dossiers projet :     /home/user/factorama/data-demo/projets
+

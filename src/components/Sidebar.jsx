@@ -5,6 +5,7 @@ import { ACTIVITIES, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { unreadCounts, totalUnread } from '../lib/chat.js';
 import { entryMinutes, fmtMinutes, isDone } from '../lib/utils.js';
 import { Avatar, Btn, Icon } from './ui.jsx';
+import { BadgeRow } from './Social.jsx';
 
 export function Brand() {
   return (
@@ -155,7 +156,7 @@ export default function Sidebar({ view }) {
         <div className="me">
           <button type="button" className="me-link" onClick={() => go('me')} title="Mon espace" aria-current={view === 'me' ? 'page' : undefined}>
             <Avatar person={me} presence={me.presence} />
-            <span style={{ minWidth: 0 }}><b>{me.full_name}</b><span>{me.job_title || ROLE_LABEL[me.role]}</span></span>
+            <span style={{ minWidth: 0 }}><b>{me.full_name}</b><span>{me.job_title || ROLE_LABEL[me.role]}</span><BadgeRow userId={me.id} max={3} /></span>
           </button>
           <button type="button" className="icon-btn" style={{ marginLeft: 'auto', width: 32, height: 32, flex: 'none' }} onClick={signOut} aria-label="Se déconnecter" title="Se déconnecter">
             <Icon name="logout" size={15} />

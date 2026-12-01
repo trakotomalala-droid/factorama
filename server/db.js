@@ -155,6 +155,39 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS tasks_brief ON tasks(brief_id, position);
+CREATE TABLE IF NOT EXISTS posts (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'news',
+  title TEXT NOT NULL,
+  body TEXT DEFAULT '',
+  url TEXT DEFAULT '',
+  image_path TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  event_date TEXT,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS post_reactions (
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  PRIMARY KEY (post_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS santa (
+  year TEXT NOT NULL,
+  giver_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (year, giver_id)
+);
+CREATE TABLE IF NOT EXISTS badges (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  label TEXT NOT NULL,
+  month TEXT NOT NULL,
+  given_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 `);
 
 // Évolutions de la base : on ajoute les colonnes manquantes sans toucher aux données existantes.
@@ -169,6 +202,13 @@ addColumn('briefs', 'oral_done_at', 'TEXT');
 addColumn('briefs', 'oral_reminded', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('briefs', 'finished_at', 'TEXT');
 addColumn('briefs', 'finished_by', 'TEXT');
+addColumn('users', 'birth_date', "TEXT DEFAULT ''"); // « MM-JJ » : jour et mois seulement
+addColumn('users', 'takes_briefs', 'INTEGER NOT NULL DEFAULT 1'); // un compte Direction peut ne pas recevoir de briefs
+addColumn('users', 'avatar_at', 'TEXT');
+addColumn('clients', 'logo_path', 'TEXT');
+addColumn('clients', 'contacts', "TEXT NOT NULL DEFAULT '[]'");
+addColumn('clients', 'address', "TEXT DEFAULT ''");
+addColumn('clients', 'website', "TEXT DEFAULT ''");
 
 // Les briefs démarrent à 1001
 if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='briefs'").get()) {

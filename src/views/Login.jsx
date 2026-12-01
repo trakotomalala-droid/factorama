@@ -54,11 +54,11 @@ export default function Login({ onLogged }) {
       <form className="glass login-card" onSubmit={submit}>
         <Brand />
         <h1>Log in</h1>
-        <p className="muted">Votre compte personnel Facto. Pas encore de compte ? Demandez-le au directeur de création.</p>
+        <p className="muted">Votre compte personnel Facto. Pas encore de compte ? Demandez-le à la direction.</p>
         <Input icon="mail" type="email" required placeholder="adresse e-mail" value={form.email} onChange={set('email')} autoComplete="username" aria-label="Adresse e-mail" autoFocus />
         <Input icon="key" type="password" required placeholder="mot de passe" value={form.password} onChange={set('password')} autoComplete="current-password" aria-label="Mot de passe" />
         {err && <p className="error" role="alert">{err}</p>}
-        {forgot && <p className="success">Mot de passe oublié : demandez au directeur de création de vous en donner un provisoire depuis « Comptes ». Vous le changerez à la connexion.</p>}
+        {forgot && <p className="success">Mot de passe oublié : demandez à la direction de vous en donner un provisoire depuis « Comptes ». Vous le changerez à la connexion.</p>}
         <div className="spread">
           <button type="button" className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => setForgot(true)}>Mot de passe oublié ?</button>
           <Btn kind="dark" arrow type="submit" disabled={busy}>{busy ? 'Connexion…' : 'Entrer'}</Btn>

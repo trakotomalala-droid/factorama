@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { LEAVE_KINDS, PRESENCE } from '../lib/constants.js';
 import { useNow } from '../components/Sidebar.jsx';
@@ -80,6 +81,7 @@ export default function Pilotage() {
         <div><p className="eyebrow">Pilotage du studio</p><h1>{greeting(me.full_name)}</h1>
           <p className="sub">{active.length} brief{active.length > 1 ? 's' : ''} en circulation{late.length ? `, ${late.length} en retard` : ''}{soon.length ? `, ${soon.length} à rendre sous 48 h` : ''}.</p></div>
       </div>
+      <UneStrip />
 
       <UpcomingOrals briefs={data.briefs} />
 

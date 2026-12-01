@@ -5,7 +5,7 @@ import { TIMELINE } from '../lib/activity.js';
 import { copyText, download } from '../lib/browser.js';
 import { BRIEF_KINDS, CAMPAIGN_MEDIA, ORAL_PLACES, STATUS, STATUS_ORDER, STRATEGY_FIELDS, TASK_ORIGIN, TYPES } from '../lib/constants.js';
 import { downloadProjectReport } from '../lib/report.js';
-import { briefAsText, dossierLabel, fmtDateTime, fmtMinutes, fmtOral, isDone, todayISO } from '../lib/utils.js';
+import { briefAsText, canTakeBriefs, dossierLabel, fmtDateTime, fmtMinutes, fmtOral, isDone, todayISO } from '../lib/utils.js';
 import FolderTree, { FileLink, isImage } from './FolderTree.jsx';
 import { Composer, MessageList } from './Messages.jsx';
 import { OralTag } from './Planning.jsx';
@@ -43,7 +43,7 @@ const Chips = ({ list }) => (list?.length ? <span className="tags">{list.map((x)
 function Reassign({ brief, onClose }) {
   const { data, run } = useApp();
   const [sel, setSel] = useState(brief.assignees);
-  const creas = data.users.filter((u) => u.active && (u.role === 'crea' || u.role === 'admin'));
+  const creas = data.users.filter(canTakeBriefs);
   return (
     <Modal title="Choisir les créas" onClose={onClose}>
       <div className="person-grid">
