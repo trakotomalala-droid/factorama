@@ -2,11 +2,12 @@
 
 Application interne de **briefs créatifs** de l'agence Facto, hébergée sur le **serveur local du bureau** (aucune donnée sur Internet).
 
-- **Commerciaux** : briefs en 5 étapes, 12 modèles prêts, 11 types de demande, bibliothèque de formats avec dimensions, préréglages (objectifs, cibles, tons, canaux, langues…), charte client, duplication, modèles d'équipe.
-- **Créas** : tableau personnel, dossier projet créé sur le serveur (`JPEG / MONTAGE / SOURCE`), dépôt de fichiers, livraison, bouton **Brief oral**.
-- **Directeur de création** : pilotage du studio, contrôle de tous les briefs, comptes, rapport mensuel (CSV / PDF).
-- **Équipe** : chat avec emoji, autocollants Brio et GIF locaux, statuts de présence, congés, chrono et **rapport de temps quotidien à 17 h** à copier dans Furious.
-- **Brio**, la mascotte animée, réagit aux événements.
+- **Commerciaux** : Speed brief (une page), brief tactique, stratégique, campagne (TV, radio, KV, digital, event, goodies…) ou sur mesure ; choix des créas avec leur charge et un calendrier ; **brief oral obligatoire** (date, heure, lieu) avec rappel ; carnet clients (logos, contacts).
+- **Créas** : tableau et planning personnels, dossier projet créé sur le serveur (`JPEG / MONTAGE / SOURCE`), tâches avec bouton **Terminé**, chrono en pause / reprise par projet.
+- **Direction** (directeur de création et comptes Direction) : pilotage du studio, contrôle de tous les briefs, comptes, rapport mensuel (CSV / PDF), **rapport de fin de projet en PDF**.
+- **Équipe** : chat avec emoji, autocollants Brio et GIF locaux, statuts de présence, congés, **rapport de temps quotidien à 17 h** à copier dans Furious.
+- **À la une** : actus de l'agence, pub du jour, événements, Secret Santa, anniversaires, badges du mois.
+- **Brio**, la mascotte animée : réagit aux événements, grossit et compte les nouveautés, fait la sieste, et son grand écran (clic droit) propose des raccourcis et un **Pong** contre lui ou entre collègues. Sons générés dans le navigateur.
 
 **Installation au bureau : double-cliquez sur `INSTALLER-FACTORAMA` (Windows) ou `Pour Mac/INSTALLER-FACTORAMA.command`.** Guide pas à pas : [docs/INSTALLATION.md](docs/INSTALLATION.md). Démo : `Lancer-DEMO` (http://localhost:8081).
 

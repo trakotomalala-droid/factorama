@@ -75,8 +75,8 @@ export default function Profile() {
                 {NAV[me.role].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Toggle label="Brio, la mascotte" hint="Astuces et réactions animées" checked={prefs.brio !== false} onChange={(v) => setPref('brio', v)} />
-            <Toggle label="Sons" hint="Petit signal à chaque notification" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
+            <Toggle label="Brio, la mascotte" hint="Astuces, réactions animées, clic droit sur lui pour son grand écran (Pong…)" checked={prefs.brio !== false} onChange={(v) => setPref('brio', v)} />
+            <Toggle label="Sons" hint="Notifications, messages envoyés, la voix de Brio, Pong" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
             <Toggle label="Confettis" hint="Pour fêter les envois et validations" checked={prefs.confetti !== false} onChange={(v) => setPref('confetti', v)} />
             <Toggle label="Affichage compact" hint="Plus d’informations à l’écran" checked={!!prefs.compact} onChange={(v) => setPref('compact', v)} />
           </div>

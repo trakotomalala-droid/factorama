@@ -35,6 +35,13 @@ function broadcast() {
   pending = setTimeout(() => { for (const s of streams) s.write(`data: ${Date.now()}\n\n`); }, 120);
 }
 
+/** Événement en direct pour certaines personnes seulement (ex. une partie de Pong), sans recharger toute l'application. */
+function sendTo(userIds, event, data) {
+  const ids = new Set(userIds);
+  for (const s of streams) if (ids.has(s.userId)) s.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+const onlineIds = () => [...new Set([...streams].map((s) => s.userId).filter(Boolean))];
+
 /* ---------- Outils HTTP ---------- */
 function send(res, status, body, headers = {}) {
   const isJson = typeof body !== 'string' && !Buffer.isBuffer(body);
@@ -618,13 +625,56 @@ route('DELETE', '/api/templates/:id', (req, res, { user, params }) => {
 });
 
 /* --- Flux temps réel --- */
-route('GET', '/api/events', (req, res) => {
+route('GET', '/api/events', (req, res, { user }) => {
   res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   res.write('retry: 3000\n\n');
+  res.userId = user.id;
   streams.add(res);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
   req.on('close', () => { clearInterval(ping); streams.delete(res); });
   return null;
+});
+
+/* ---------- Pong entre collègues (en mémoire : rien n'est enregistré) ---------- */
+const games = new Map();
+const gameOf = (id, user) => {
+  const g = games.get(id);
+  if (!g || (g.a !== user.id && g.b !== user.id)) throw httpError(404, 'Cette partie n’existe plus');
+  return g;
+};
+const otherOf = (g, user) => (g.a === user.id ? g.b : g.a);
+route('GET', '/api/pong/online', (req, res, { user }) => ({ ids: onlineIds().filter((id) => id !== user.id) }));
+route('POST', '/api/pong/invite', async (req, res, { user }) => {
+  const b = await readJson(req);
+  const to = one('SELECT id FROM users WHERE id = ? AND active = 1', b.to);
+  if (!to || to.id === user.id) throw httpError(400, 'Choisissez un collègue');
+  for (const [k, g] of games) if (Date.now() - g.at > 3600e3) games.delete(k);
+  const id = uid().slice(0, 12);
+  games.set(id, { a: user.id, b: to.id, status: 'invite', at: Date.now() });
+  sendTo([to.id], 'pong', { type: 'invite', id, from: user.id });
+  notify([to.id], null, 'pong', `🏓 ${user.full_name} vous défie au Pong ! Cliquez pour jouer.`, `pong:${id}`);
+  return { id };
+});
+route('POST', '/api/pong/:id/answer', async (req, res, { user, params }) => {
+  const g = gameOf(params.id, user);
+  const b = await readJson(req);
+  if (g.b !== user.id) throw httpError(403, 'Invitation introuvable');
+  if (g.status !== 'invite') throw httpError(400, g.status === 'playing' ? 'La partie a déjà commencé' : 'Cette partie est terminée');
+  g.status = b.accept ? 'playing' : 'over';
+  sendTo([g.a], 'pong', { type: b.accept ? 'accepted' : 'declined', id: params.id, from: user.id });
+  if (!b.accept) games.delete(params.id);
+  return { ok: true, host: g.a };
+});
+route('POST', '/api/pong/:id/state', async (req, res, { user, params }) => {
+  const g = gameOf(params.id, user);
+  const b = await readJson(req);
+  sendTo([otherOf(g, user)], 'pong', { ...b, type: 'state', id: params.id, from: user.id });
+  return { silent: true };
+});
+route('POST', '/api/pong/:id/leave', (req, res, { user, params }) => {
+  const g = games.get(params.id);
+  if (g && (g.a === user.id || g.b === user.id)) { sendTo([otherOf(g, user)], 'pong', { type: 'left', id: params.id, from: user.id }); games.delete(params.id); }
+  return { silent: true };
 });
 
 /* ---------- Rapport quotidien (17 h par défaut) ---------- */

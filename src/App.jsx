@@ -11,6 +11,7 @@ import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
 import Une from './views/Une.jsx';
 import { BirthdayParty } from './components/Social.jsx';
+import PongHub from './components/Pong.jsx';
 import Clients from './views/Clients.jsx';
 import CreaBoard from './views/CreaBoard.jsx';
 import Folders from './views/Folders.jsx';
@@ -172,6 +173,7 @@ export default function App() {
       {prefs.brio !== false && <Mascot view={current} event={event} shift={!!openId} />}
       {confetti > 0 && <Confetti key={confetti} />}
       <BirthdayParty key={me.id} />
+      <PongHub />
       {toast && <div className="toast" role="status">{toast}</div>}
     </Ctx.Provider>
   );

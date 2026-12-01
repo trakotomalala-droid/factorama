@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
+import { ding } from '../lib/browser.js';
 import { BRIO_LABEL, BRIO_MOODS, EMOJIS, REACTIONS } from '../lib/constants.js';
 import { fmtDate, fmtDateTime } from '../lib/utils.js';
 import { Avatar, Icon } from './ui.jsx';
@@ -84,7 +85,7 @@ export function GifPicker({ onPick, onClose }) {
 
 /** Zone de saisie : texte, emoji, GIF, mentions @Prénom. Entrée envoie, Maj+Entrée va à la ligne. */
 export function Composer({ channel, placeholder = 'Écrire un message…', onSent }) {
-  const { data, me, run } = useApp();
+  const { data, me, run, prefs } = useApp();
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -98,7 +99,7 @@ export function Composer({ channel, placeholder = 'Écrire un message…', onSen
     setBusy(true);
     const ok = await run(() => api.postMessage(channel, gif ? '' : body, gif));
     setBusy(false);
-    if (ok) { if (!gif) setText(''); setPicker(null); onSent?.(); ta.current?.focus(); }
+    if (ok) { if (prefs.sounds !== false) ding('send'); if (!gif) setText(''); setPicker(null); onSent?.(); ta.current?.focus(); }
   }
   const insert = (s) => { setText((t) => t + s); ta.current?.focus(); };
   const mention = (u) => {

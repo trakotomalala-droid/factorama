@@ -95,6 +95,12 @@ export const api = {
   addLeave: (b) => post('/api/leaves', b),
   deleteLeave: (id) => del(`/api/leaves/${id}`),
 
+  pongOnline: () => get('/api/pong/online'),
+  pongInvite: (to) => post('/api/pong/invite', { to }),
+  pongAnswer: (id, accept) => post(`/api/pong/${id}/answer`, { accept }),
+  pongState: (id, b) => post(`/api/pong/${id}/state`, b),
+  pongLeave: (id) => post(`/api/pong/${id}/leave`),
+
   saveTemplate: (b) => post('/api/templates', b),
   deleteTemplate: (id) => del(`/api/templates/${id}`),
 
@@ -105,6 +111,8 @@ export const api = {
       if (closed) return;
       es = new EventSource('/api/events');
       es.onmessage = () => fn();
+      // Événements en direct (Pong…) : relayés à qui écoute, sans recharger les données.
+      es.addEventListener('pong', (e) => { try { window.dispatchEvent(new CustomEvent('factorama:pong', { detail: JSON.parse(e.data) })); } catch { /* message illisible */ } });
       es.onerror = () => { es.close(); setTimeout(() => { if (!closed) { fn(); open(); } }, 4000); };
     };
     open();
