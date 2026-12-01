@@ -1,15 +1,20 @@
+import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { FOLDERS } from '../lib/constants.js';
-import { Icon, StatusPill } from '../components/ui.jsx';
+import { searchText } from '../lib/utils.js';
+import { Empty, Icon, StatusPill } from '../components/ui.jsx';
 
 export default function Folders() {
-  const { me, data, open } = useApp();
-  const list = data.briefs.filter((b) => b.assignees.includes(me.id) && b.folder_name);
+  const { me, data, open, clientName } = useApp();
+  const [q, setQ] = useState('');
+  const qs = searchText(q);
+  const list = data.briefs.filter((b) => b.assignees.includes(me.id) && b.folder_name && (!qs || searchText(`${b.folder_name} ${b.project_name} ${clientName(b.client_id)}`).includes(qs)));
 
   return (
     <div className="page">
       <div className="page-head">
-        <div><p className="eyebrow">Rangement</p><h1>Mes dossiers projet</h1><p className="sub">Toujours la même structure : JPEG, MONTAGE, SOURCE.</p></div>
+        <div><p className="eyebrow">Rangement</p><h1>Mes dossiers projet</h1><p className="sub">Sur le serveur du bureau, toujours la même structure : JPEG, MONTAGE, SOURCE.</p></div>
+        <span className="input-icon" style={{ width: 260 }}><span className="ic"><Icon name="search" size={14} /></span><input className="input" placeholder="Rechercher un dossier" aria-label="Rechercher un dossier" value={q} onChange={(e) => setQ(e.target.value)} /></span>
       </div>
       <div className="card">
         <div className="list">
@@ -23,7 +28,7 @@ export default function Folders() {
               <StatusPill status={b.status} role="crea" />
             </button>
           ))}
-          {!list.length && <p className="empty">Aucun dossier pour l’instant. Démarrez un brief pour créer le premier.</p>}
+          {!list.length && <Empty mood="attente"><p>{q ? 'Aucun dossier trouvé.' : 'Aucun dossier pour l’instant. Démarrez un brief pour créer le premier.'}</p></Empty>}
         </div>
       </div>
     </div>

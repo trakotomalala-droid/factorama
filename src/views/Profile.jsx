@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { NAV, useApp } from '../App.jsx';
+import { api } from '../lib/api.js';
+import { AVATAR_COLORS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
+import { Avatar, Btn, Field, Icon } from '../components/ui.jsx';
+
+function Toggle({ label, hint, checked, onChange }) {
+  return (
+    <label className="toggle-row">
+      <span><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+export default function Profile() {
+  const { me, run, toast, prefs } = useApp();
+  const [f, setF] = useState({ full_name: me.full_name, job_title: me.job_title || '' });
+  const [note, setNote] = useState(me.presence_note || '');
+  const [pw, setPw] = useState({ current: '', next: '', next2: '' });
+  const setPref = (k, v) => run(() => api.updateMe({ prefs: { [k]: v } }));
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><p className="eyebrow">Mon espace</p><h1>Mon profil et mes réglages</h1><p className="sub">Votre compte personnel : {me.email} · {ROLE_LABEL[me.role]}</p></div>
+      </div>
+      <div className="two-col">
+        <div className="card card-pad stack">
+          <h2>Profil</h2>
+          <div className="row" style={{ gap: 18 }}>
+            <Avatar person={me} big />
+            <div className="stack" style={{ gap: 8 }}>
+              <label className="drop" style={{ padding: '7px 12px' }}><Icon name="camera" size={15} /> Changer de photo
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; if (file.size > 3 * 1048576) { toast('Photo trop lourde (3 Mo maximum)'); return; } run(() => api.uploadAvatar(file), 'Photo mise à jour'); }} />
+              </label>
+              <div className="swatches" role="group" aria-label="Couleur de mon avatar">
+                {AVATAR_COLORS.map((c) => <button key={c} type="button" style={{ background: c }} aria-label={`Couleur ${c}`} aria-pressed={me.avatar_color === c} onClick={() => run(() => api.updateMe({ avatar_color: c }))} />)}
+              </div>
+            </div>
+          </div>
+          <div className="fields">
+            <Field label="Prénom et nom" htmlFor="p-n"><input id="p-n" className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
+            <Field label="Fonction" htmlFor="p-j"><input id="p-j" className="input" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} placeholder="Ex. Graphiste senior" /></Field>
+          </div>
+          <Btn kind="dark" style={{ alignSelf: 'flex-start' }} disabled={!f.full_name.trim()} onClick={() => run(() => api.updateMe(f), 'Profil enregistré')}>Enregistrer</Btn>
+
+          <h2 style={{ marginTop: 10 }}>Mon statut</h2>
+          <div className="chips">
+            {Object.entries(PRESENCE).map(([k, p]) => <button key={k} type="button" className="chip" aria-pressed={me.presence === k} onClick={() => run(() => api.setPresence(k, note), `Statut : ${p.label}`)}>{p.label}</button>)}
+          </div>
+          <div className="row"><input className="input" aria-label="Précision du statut" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} placeholder="Précision (ex. retour à 14 h, chez le client)" />
+            <Btn small onClick={() => run(() => api.setPresence(me.presence, note), 'Précision enregistrée')}>OK</Btn></div>
+        </div>
+
+        <div className="stack">
+          <div className="card card-pad stack">
+            <h2>Personnaliser mon espace</h2>
+            <Field label="Thème">
+              <div className="tabs" role="group" aria-label="Thème">
+                <button type="button" aria-pressed={prefs.theme !== 'sombre'} onClick={() => setPref('theme', 'clair')}>Clair</button>
+                <button type="button" aria-pressed={prefs.theme === 'sombre'} onClick={() => setPref('theme', 'sombre')}>Sombre</button>
+              </div>
+            </Field>
+            <Field label="Page d’accueil" htmlFor="p-home">
+              <select id="p-home" className="input" value={prefs.home || NAV[me.role][0][0]} onChange={(e) => setPref('home', e.target.value)}>
+                {NAV[me.role].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </Field>
+            <Toggle label="Brio, la mascotte" hint="Astuces et réactions animées" checked={prefs.brio !== false} onChange={(v) => setPref('brio', v)} />
+            <Toggle label="Sons" hint="Petit signal à chaque notification" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
+            <Toggle label="Confettis" hint="Pour fêter les envois et validations" checked={prefs.confetti !== false} onChange={(v) => setPref('confetti', v)} />
+            <Toggle label="Affichage compact" hint="Plus d’informations à l’écran" checked={!!prefs.compact} onChange={(v) => setPref('compact', v)} />
+          </div>
+          <div className="card card-pad stack">
+            <h2>Mot de passe</h2>
+            <input className="input" type="password" aria-label="Mot de passe actuel" placeholder="mot de passe actuel" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+            <input className="input" type="password" aria-label="Nouveau mot de passe" placeholder="nouveau (8 caractères min.)" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+            <input className="input" type="password" aria-label="Confirmer" placeholder="confirmer" autoComplete="new-password" value={pw.next2} onChange={(e) => setPw({ ...pw, next2: e.target.value })} />
+            <Btn style={{ alignSelf: 'flex-start' }} disabled={!pw.current || pw.next.length < 8 || pw.next !== pw.next2} onClick={() => run(() => api.changePassword(pw.current, pw.next), 'Mot de passe changé').then((ok) => ok && setPw({ current: '', next: '', next2: '' }))}>Changer le mot de passe</Btn>
+            {pw.next2 && pw.next !== pw.next2 && <p className="error small">Les deux mots de passe ne sont pas identiques.</p>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

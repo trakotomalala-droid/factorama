@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { TYPES } from '../lib/constants.js';
 import { greeting } from '../lib/utils.js';
-import { Avatar, Btn, Due, Icon, TypeTags } from '../components/ui.jsx';
+import { OralButton } from '../components/BriefDrawer.jsx';
+import { Avatar, Due, TypeTags } from '../components/ui.jsx';
 
 const COLS = [
   ['envoye', 'À démarrer'],
@@ -11,19 +12,6 @@ const COLS = [
   ['livre', 'Livrés'],
 ];
 
-export function OralButton({ brief, small }) {
-  const { actions, run, celebrate } = useApp();
-  const waiting = brief.oral_requested_at && !brief.oral_ack_at;
-  if (brief.status === 'livre') return null;
-  return (
-    <Btn kind="oral" small={small} disabled={waiting}
-      title="Prévient la commerciale qu'il vous faut un brief de vive voix"
-      onClick={(e) => { e.stopPropagation(); run(() => actions.requestOral(brief), 'Demande de brief oral envoyée').then((ok) => ok && celebrate('C’est envoyé ! La commerciale est prévenue, elle revient vers vous très vite.', 'wow')); }}>
-      <Icon name="mic" size={14} /> {waiting ? 'Brief oral demandé' : 'Brief oral'}
-    </Btn>
-  );
-}
-
 export default function CreaBoard() {
   const { me, data, people, clientName, open } = useApp();
   const [type, setType] = useState('');
@@ -31,6 +19,7 @@ export default function CreaBoard() {
   if (type) mine = mine.filter((b) => b.types.includes(type));
   const todo = mine.filter((b) => b.status === 'envoye').length;
   const soon = mine.filter((b) => ['envoye', 'en_cours'].includes(b.status) && b.deadline && (Date.parse(b.deadline) - Date.now()) / 864e5 < 2).length;
+  const running = data.time.find((t) => t.user_id === me.id && t.started_at && !t.ended_at);
 
   return (
     <div className="page">
@@ -48,18 +37,22 @@ export default function CreaBoard() {
       <div className="board-wrap">
         <div className="board">
           {COLS.map(([status, label]) => {
-            const items = mine.filter((b) => b.status === status).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
+            let items = mine.filter((b) => b.status === status).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
+            const hidden = status === 'livre' ? Math.max(0, items.length - 8) : 0;
+            if (hidden) items = [...items].sort((a, b) => (b.validated_at || '').localeCompare(a.validated_at || '')).slice(0, 8);
             return (
               <section key={status} className="col" aria-label={label}>
-                <div className="col-head"><h3>{label}</h3><span className="count num">{items.length}</span></div>
+                <div className="col-head"><h3>{label}</h3><span className="count num">{mine.filter((b) => b.status === status).length}</span></div>
                 {items.map((b) => {
                   const com = people(b.created_by);
+                  const live = running?.brief_id === b.id;
                   return (
-                    <div key={b.id} className={`kcard ${b.priority === 'urgente' && status !== 'livre' ? 'urgent' : ''}`}>
+                    <div key={b.id} className={`kcard ${b.priority === 'urgente' && status !== 'livre' ? 'urgent' : ''} ${live ? 'live' : ''}`}>
                       <button type="button" className="open-zone" onClick={() => open(b.id)}>
-                        <span className="client">{clientName(b.client_id)} · B-{b.number}</span>
+                        <span className="client">{clientName(b.client_id)} · B-{b.number}{b.version > 1 ? ` · V${b.version}` : ''}{live && <span className="live-tag"> · <span className="rec inline" style={{ margin: '0 4px 0 0' }} />chrono</span>}</span>
                         <span className="title">{b.project_name}</span>
                         <TypeTags types={b.types} />
+                        {b.deliverables?.length > 0 && <span className="small faint">{b.deliverables.reduce((s, x) => s + (Number(x.qty) || 1), 0)} livrable(s)</span>}
                       </button>
                       {status !== 'livre' && status !== 'relecture' && <OralButton brief={b} small />}
                       <div className="foot">
@@ -69,6 +62,7 @@ export default function CreaBoard() {
                     </div>
                   );
                 })}
+                {hidden > 0 && <p className="small faint" style={{ padding: '4px 8px' }}>+ {hidden} plus ancien{hidden > 1 ? 's' : ''} dans « Mes dossiers projet »</p>}
                 {!items.length && <p className="small faint" style={{ padding: '4px 8px' }}>{status === 'envoye' ? 'Rien de nouveau. Profitez-en pour un café.' : 'Rien ici.'}</p>}
               </section>
             );

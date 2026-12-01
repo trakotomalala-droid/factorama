@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import { useApp } from '../App.jsx';
+import { api } from '../lib/api.js';
+import { copyText } from '../lib/browser.js';
+import { PRESENCE, ROLE_LABEL } from '../lib/constants.js';
+import { fmtDateTime } from '../lib/utils.js';
+import { Avatar, Btn, Field, Icon, Modal } from '../components/ui.jsx';
+
+const genPw = () => `facto-${Math.random().toString(36).slice(2, 6)}${Math.floor(10 + Math.random() * 89)}`;
+
+function UserForm({ user, onClose }) {
+  const { run } = useApp();
+  const [f, setF] = useState(user ? { ...user } : { full_name: '', email: '', role: 'crea', job_title: '', password: genPw() });
+  const [created, setCreated] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = () => run(() => (user ? api.updateUser(user.id, { full_name: f.full_name, role: f.role, job_title: f.job_title }) : api.createUser(f)), user ? 'Compte modifié' : 'Compte créé').then((ok) => ok && (user ? onClose() : setCreated(true)));
+  if (created) return <Credentials title="Compte créé" name={f.full_name} email={f.email} password={f.password} onClose={onClose} />;
+  return (
+    <Modal title={user ? `Modifier ${user.full_name}` : 'Nouveau compte'} onClose={onClose}>
+      <div className="fields">
+        <Field label="Prénom et nom" required htmlFor="u-n"><input id="u-n" className="input" autoFocus value={f.full_name} onChange={set('full_name')} /></Field>
+        <Field label="E-mail (identifiant)" required htmlFor="u-e"><input id="u-e" className="input" type="email" value={f.email} onChange={set('email')} disabled={!!user} /></Field>
+        <Field label="Rôle" htmlFor="u-r"><select id="u-r" className="input" value={f.role} onChange={set('role')}>{Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Fonction" htmlFor="u-j"><input id="u-j" className="input" value={f.job_title} onChange={set('job_title')} placeholder="Ex. Graphiste, Chargée de clientèle" /></Field>
+        {!user && <Field label="Mot de passe provisoire" full hint="À donner à la personne : elle le changera à sa première connexion." htmlFor="u-p"><input id="u-p" className="input mono" value={f.password} onChange={set('password')} /></Field>}
+      </div>
+      <div className="row"><Btn kind="dark" disabled={!f.full_name.trim() || !f.email.trim() || (!user && f.password.length < 8)} onClick={save}>{user ? 'Enregistrer' : 'Créer le compte'}</Btn><Btn kind="ghost" onClick={onClose}>Annuler</Btn></div>
+    </Modal>
+  );
+}
+
+function Credentials({ title, name, email, password, onClose }) {
+  const { toast } = useApp();
+  const text = `FACTORAMA\nAdresse : ${window.location.origin}\nIdentifiant : ${email}\nMot de passe provisoire : ${password}`;
+  return (
+    <Modal title={title} onClose={onClose}>
+      <p className="muted">Donnez ces informations à {name.split(' ')[0]}. Le mot de passe sera changé à la première connexion.</p>
+      <pre className="cred">{text}</pre>
+      <div className="row"><Btn kind="dark" onClick={async () => { await copyText(text); toast('Identifiants copiés'); }}><Icon name="copy" size={14} /> Copier</Btn><Btn kind="ghost" onClick={onClose}>Fermer</Btn></div>
+    </Modal>
+  );
+}
+
+function ResetForm({ user, onClose }) {
+  const { run } = useApp();
+  const [pw, setPw] = useState(genPw());
+  const [done, setDone] = useState(false);
+  if (done) return <Credentials title="Mot de passe réinitialisé" name={user.full_name} email={user.email} password={pw} onClose={onClose} />;
+  return (
+    <Modal title={`Nouveau mot de passe pour ${user.full_name}`} onClose={onClose}>
+      <p className="muted small">Le mot de passe est provisoire : {user.full_name.split(' ')[0]} devra le changer à la connexion. Ses sessions ouvertes sont fermées.</p>
+      <input className="input mono" aria-label="Mot de passe provisoire" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <div className="row"><Btn kind="dark" disabled={pw.length < 8} onClick={() => run(() => api.resetPassword(user.id, pw), 'Mot de passe réinitialisé').then((ok) => ok && setDone(true))}>Valider</Btn><Btn kind="ghost" onClick={onClose}>Annuler</Btn></div>
+    </Modal>
+  );
+}
+
+export default function Accounts() {
+  const { me, data, run } = useApp();
+  const [form, setForm] = useState(null);
+  const [hour, setHour] = useState(data.settings.report_hour || 17);
+  const groups = [['admin', 'Direction'], ['commercial', 'Commerciaux'], ['crea', 'Créas']];
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><p className="eyebrow">Administration</p><h1>Comptes de l’équipe</h1><p className="sub">Un compte par personne, chacun son espace. Personne ne peut créer de compte sans vous.</p></div>
+        <Btn kind="dark" arrow onClick={() => setForm({ type: 'new' })}>Nouveau compte</Btn>
+      </div>
+      {groups.map(([role, label]) => (
+        <div key={role} className="card">
+          <div className="spread" style={{ padding: '16px 22px 8px' }}><h2>{label}</h2></div>
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Personne</th><th>E-mail</th><th>Fonction</th><th>Statut</th><th>Créé le</th><th /></tr></thead>
+            <tbody>{data.users.filter((u) => u.role === role).map((u) => (
+              <tr key={u.id} className={u.active ? '' : 'inactive'}>
+                <td><span className="row" style={{ gap: 8 }}><Avatar person={u} small presence={u.active ? u.presence : undefined} /> <b>{u.full_name}</b>{!u.active && <span className="pill t-neutral">désactivé</span>}{u.must_change_password && u.active && <span className="pill t-warn">mot de passe provisoire</span>}</span></td>
+                <td className="small">{u.email}</td><td className="small">{u.job_title}</td><td className="small">{PRESENCE[u.presence]?.label}</td><td className="small faint">{fmtDateTime(u.created_at)}</td>
+                <td className="actions">
+                  <button type="button" className="icon-btn" aria-label={`Modifier ${u.full_name}`} onClick={() => setForm({ type: 'edit', user: u })}><Icon name="edit" size={14} /></button>
+                  <button type="button" className="icon-btn" aria-label={`Mot de passe de ${u.full_name}`} title="Nouveau mot de passe provisoire" onClick={() => setForm({ type: 'reset', user: u })}><Icon name="key" size={14} /></button>
+                  {u.id !== me.id && <Btn small kind="ghost" onClick={() => run(() => api.updateUser(u.id, { active: !u.active }), u.active ? 'Compte désactivé' : 'Compte réactivé')}>{u.active ? 'Désactiver' : 'Réactiver'}</Btn>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </div>
+      ))}
+      <div className="card card-pad stack">
+        <h2>Réglages</h2>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <label htmlFor="rh">Heure du rapport quotidien</label>
+          <select id="rh" className="input sm" style={{ width: 100 }} value={hour} onChange={(e) => setHour(Number(e.target.value))}>{Array.from({ length: 15 }, (_, i) => i + 8).map((h) => <option key={h} value={h}>{h} h</option>)}</select>
+          <Btn small onClick={() => run(() => api.updateSettings({ report_hour: hour }), `Rapport quotidien à ${hour} h`)}>Enregistrer</Btn>
+        </div>
+        <p className="small muted">À cette heure, chaque membre reçoit une notification : son rapport de temps du jour est prêt à copier dans Furious.</p>
+      </div>
+      {form?.type === 'new' && <UserForm onClose={() => setForm(null)} />}
+      {form?.type === 'edit' && <UserForm user={form.user} onClose={() => setForm(null)} />}
+      {form?.type === 'reset' && <ResetForm user={form.user} onClose={() => setForm(null)} />}
+    </div>
+  );
+}

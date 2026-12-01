@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './lib/api.js';
-import { makeActions } from './lib/actions.js';
-import Login from './views/Login.jsx';
+import { api, setUnauthorizedHandler } from './lib/api.js';
+import { ding } from './lib/browser.js';
+import Login, { Setup, ForcePassword } from './views/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Mascot from './components/Mascot.jsx';
 import BriefDrawer from './components/BriefDrawer.jsx';
@@ -12,96 +12,161 @@ import NewBrief from './views/NewBrief.jsx';
 import Clients from './views/Clients.jsx';
 import CreaBoard from './views/CreaBoard.jsx';
 import Folders from './views/Folders.jsx';
+import Chat from './views/Chat.jsx';
+import TimeView from './views/Time.jsx';
+import Team from './views/Team.jsx';
+import Profile from './views/Profile.jsx';
+import Pilotage from './views/Pilotage.jsx';
+import AllBriefs from './views/AllBriefs.jsx';
+import MonthlyReport from './views/MonthlyReport.jsx';
+import Accounts from './views/Accounts.jsx';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const EMPTY = { profiles: [], clients: [], briefs: [], notifications: [] };
+const EMPTY = { users: [], clients: [], briefs: [], messages: [], reads: {}, notifications: [], time: [], leaves: [], templates: [], gifs: [], activity: [], settings: {} };
+
+/** Les pages de chaque rôle, dans l'ordre du menu. */
+export const NAV = {
+  commercial: [['dash', 'Mes briefs', 'home'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
+  crea: [['board', 'Mon tableau', 'board'], ['folders', 'Mes dossiers projet', 'folder'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
+  admin: [['pilotage', 'Pilotage', 'gauge'], ['briefs', 'Tous les briefs', 'list'], ['report', 'Rapport mensuel', 'chart'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Temps de l’équipe', 'clock'], ['team', 'Équipe', 'team'], ['accounts', 'Comptes', 'key']],
+};
 
 export default function App() {
-  const [me, setMe] = useState(undefined); // undefined = chargement, null = déconnecté
+  const [phase, setPhase] = useState('loading'); // loading | setup | login | password | app | offline
   const [data, setData] = useState(EMPTY);
   const [view, setView] = useState(null);
-  const [seed, setSeed] = useState(null); // pour reprendre un brouillon ou préremplir un client
+  const [seed, setSeed] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState(null);
   const [event, setEvent] = useState(null);
   const [confetti, setConfetti] = useState(0);
+  const [offline, setOffline] = useState(false);
   const toastTimer = useRef();
-
-  const loadMe = useCallback(async () => {
-    const p = await api.getSessionProfile();
-    setMe(p);
-    if (p) setView((v) => v || (p.role === 'crea' ? 'board' : 'dash'));
-    else setView(null);
-  }, []);
+  const me = data.me;
+  const prefs = me?.prefs || {};
 
   const reload = useCallback(async () => {
+    try {
+      const d = await api.bootstrap();
+      setData(d); setOffline(false);
+      setPhase(d.me.must_change_password ? 'password' : 'app');
+      return d;
+    } catch (e) {
+      if (e.status === 401) { setPhase('login'); setData(EMPTY); }
+      else setOffline(true);
+      return null;
+    }
+  }, []);
+
+  // Démarrage : premier lancement (création du compte du DC) ou connexion.
+  useEffect(() => {
+    setUnauthorizedHandler(() => { setPhase('login'); setData(EMPTY); });
+    api.setupStatus()
+      .then((s) => (s.needsSetup ? setPhase('setup') : reload()))
+      .catch(() => setPhase('offline'));
+  }, [reload]);
+
+  // Temps réel : on recharge dès que le serveur signale un changement (regroupé).
+  const timer = useRef();
+  useEffect(() => {
+    if (phase !== 'app') return undefined;
+    return api.subscribe(() => { clearTimeout(timer.current); timer.current = setTimeout(reload, 150); });
+  }, [phase, reload]);
+
+  useEffect(() => {
     if (!me) return;
-    try { setData(await api.loadAll(me)); } catch (e) { showToast('Connexion perdue : ' + e.message); }
+    setView((v) => v || prefs.home || NAV[me.role][0][0]);
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { loadMe(); return api.onAuthChange(loadMe); }, [loadMe]);
-  useEffect(() => { if (!me) return; reload(); return api.onChange(reload); }, [me, reload]);
+  // Thème et densité choisis dans « Mon espace ».
+  useEffect(() => {
+    document.documentElement.dataset.theme = prefs.theme === 'sombre' ? 'dark' : 'light';
+    document.body.classList.toggle('compact', !!prefs.compact);
+  }, [prefs.theme, prefs.compact]);
 
-  // Nouvelle notification reçue pendant qu'on est sur l'app : petit signal.
+  // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);
   useEffect(() => {
+    if (!data.me) { seen.current = null; return; }
     const unread = data.notifications.filter((n) => !n.read);
-    if (seen.current && unread.length) {
+    if (seen.current) {
       const fresh = unread.filter((n) => !seen.current.has(n.id));
       if (fresh.length) {
         const n = fresh[0];
-        setEvent({ text: n.body, mood: n.kind === 'oral' ? 'wow' : n.kind === 'retouche' ? 'reflechit' : 'contente', at: Date.now() });
+        const urgent = n.kind === 'oral';
+        setEvent({ text: n.body, mood: urgent ? 'brief-oral' : n.kind === 'validated' ? 'succes' : 'notification', at: Date.now() });
+        if (prefs.sounds !== false) ding(urgent ? 'urgent' : 'soft');
       }
     }
     seen.current = new Set(unread.map((n) => n.id));
-  }, [data.notifications]);
+  }, [data.notifications]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function showToast(text) {
+  const showToast = useCallback((text) => {
     clearTimeout(toastTimer.current);
     setToast(text);
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
-  }
+    toastTimer.current = setTimeout(() => setToast(null), 3600);
+  }, []);
 
-  const people = useCallback((id) => data.profiles.find((p) => p.id === id), [data.profiles]);
-  const clientName = useCallback((id) => data.clients.find((c) => c.id === id)?.name || 'Client', [data.clients]);
-  const actions = useMemo(() => (me ? makeActions({ me, people, clientName }) : null), [me, people, clientName]);
+  const people = useCallback((id) => data.users.find((p) => p.id === id), [data.users]);
+  const clientName = useCallback((id) => data.clients.find((c) => c.id === id)?.name || 'Sans client', [data.clients]);
 
-  const ctx = {
-    me, data, people, clientName, actions, reload, view,
+  const ctx = useMemo(() => ({
+    me, data, people, clientName, reload, view, prefs,
     go: (v, s = null) => { setSeed(s); setView(v); setOpenId(null); setShowNotifs(false); window.scrollTo({ top: 0 }); },
     open: (id) => { setOpenId(id); setShowNotifs(false); },
     toast: showToast,
-    celebrate: (text, mood = 'contente', party = false) => { setEvent({ text, mood, at: Date.now() }); if (party) { setConfetti(Date.now()); setTimeout(() => setConfetti(0), 2200); } },
-    /** Lance un geste métier, recharge les données et gère les erreurs proprement. */
-    run: async (fn, okText) => {
-      try { await fn(); await reload(); if (okText) showToast(okText); return true; }
-      catch (e) { showToast('Oups : ' + e.message); return false; }
+    celebrate: (text, mood = 'succes', party = false) => {
+      setEvent({ text, mood, at: Date.now() });
+      if (party && prefs.confetti !== false) { setConfetti(Date.now()); setTimeout(() => setConfetti(0), 2400); }
+      if (party && prefs.sounds !== false) ding('party');
     },
-    signOut: async () => { await api.signOut(); setData(EMPTY); setView(null); setOpenId(null); setMe(null); },
+    /** Lance une action serveur, recharge les données et gère les erreurs proprement. */
+    run: async (fn, okText) => {
+      try { const r = await fn(); await reload(); if (okText) showToast(okText); return r ?? true; }
+      catch (e) { showToast('Oups : ' + e.message); setEvent({ text: e.message, mood: 'erreur', at: Date.now() }); return false; }
+    },
+    signOut: async () => { try { await api.logout(); } catch { /* déjà déconnecté */ } setData(EMPTY); setView(null); setOpenId(null); setPhase('login'); },
     toggleNotifs: () => setShowNotifs((s) => !s),
+  }), [me, data, people, clientName, reload, view, prefs, showToast]);
+
+  if (phase === 'loading') return <div className="login-wrap"><p className="muted">Chargement…</p></div>;
+  if (phase === 'offline') return (
+    <div className="login-wrap"><div className="glass login-card" style={{ maxWidth: 460 }}>
+      <img src="./brio/brio-erreur.svg" alt="" width="160" style={{ alignSelf: 'center' }} />
+      <h2>Le serveur FACTORAMA ne répond pas</h2>
+      <p className="muted">Vérifiez que l’ordinateur serveur du bureau est allumé et que FACTORAMA y est lancé, puis rechargez la page.</p>
+      <button type="button" className="btn dark" onClick={() => window.location.reload()}>Réessayer</button>
+    </div></div>
+  );
+  if (phase === 'setup') return <Setup onDone={reload} />;
+  if (phase === 'login') return <Login onLogged={reload} />;
+  if (phase === 'password') return <Ctx.Provider value={ctx}><ForcePassword onDone={reload} /></Ctx.Provider>;
+  if (!me) return null;
+
+  const pages = {
+    dash: <ComDashboard />, new: <NewBrief seed={seed} key={JSON.stringify(seed)} />, clients: <Clients />,
+    board: <CreaBoard />, folders: <Folders />,
+    chat: <Chat seed={seed} />, time: <TimeView seed={seed} />, team: <Team />, me: <Profile />,
+    pilotage: <Pilotage />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
   };
-
-  if (me === undefined) return <div className="login-wrap"><p className="muted">Chargement…</p></div>;
-  if (!me) return <Ctx.Provider value={ctx}><Login onLogged={loadMe} /></Ctx.Provider>;
-
-  const role = me.role === 'crea' ? 'crea' : 'com';
-  const views = role === 'com'
-    ? { dash: <ComDashboard />, new: <NewBrief seed={seed} key={JSON.stringify(seed)} />, clients: <Clients /> }
-    : { board: <CreaBoard />, folders: <Folders /> };
-  const current = views[view] ? view : Object.keys(views)[0];
+  const allowed = [...NAV[me.role].map((x) => x[0]), 'me'];
+  const current = allowed.includes(view) ? view : NAV[me.role][0][0];
 
   return (
     <Ctx.Provider value={ctx}>
       <div className="shell">
         <Sidebar view={current} />
-        <main className="main">{views[current]}</main>
+        <main className="main" id="main">
+          {offline && <div className="offline-bar" role="alert">Connexion au serveur perdue. Nouvelle tentative en cours…</div>}
+          {pages[current]}
+        </main>
       </div>
       {showNotifs && <Notifications onClose={() => setShowNotifs(false)} />}
       {openId && <BriefDrawer id={openId} onClose={() => setOpenId(null)} />}
-      <Mascot view={current} event={event} shift={!!openId} />
+      {prefs.brio !== false && <Mascot view={current} event={event} shift={!!openId} />}
       {confetti > 0 && <Confetti key={confetti} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </Ctx.Provider>

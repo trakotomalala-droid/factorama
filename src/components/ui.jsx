@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { STATUS, TYPES } from '../lib/constants.js';
+import { useEffect } from 'react';
+import { PRESENCE, STATUS, TYPES } from '../lib/constants.js';
 import { dueInfo, initials } from '../lib/utils.js';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -25,22 +26,77 @@ const paths = {
   upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></>,
   chat: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />,
   logout: <><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  team: <><circle cx="8" cy="9" r="3" /><circle cx="16" cy="9" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0" /></>,
+  gauge: <><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="m12 14 4-5" /><circle cx="12" cy="14" r="1.3" /></>,
+  list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
+  chart: <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />,
+  spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />,
+  box: <><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="M3 7.5 12 12l9-4.5M12 12v9" /></>,
+  camera: <><path d="M4 7h3l2-2.5h6L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></>,
+  pen: <path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16zM14 7l3 3" />,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
+  flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+  play: <path d="M7 5v14l11-7z" />,
+  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  smile: <><circle cx="12" cy="12" r="9" /><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>,
+  send: <path d="M4 12 20 4l-6 16-3-7z" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>,
+  download: <><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" /></>,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  star: <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />,
+  duplicate: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10M14 11v6M11 14h6" /></>,
+  hash: <path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" />,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></>,
   palette: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.7-1.5 1.7-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></>,
 };
 export function Icon({ name, size = 18 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" {...P} aria-hidden="true">{paths[name]}</svg>;
 }
-export const TYPE_ICON = { digital: 'phone', print: 'print', video: 'video', radio: 'mic' };
+export const TYPE_ICON = Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, t.icon]));
 
-export function Avatar({ person, small }) {
+export function Avatar({ person, small, big, presence }) {
   const crea = person?.role === 'crea';
-  return <span className={`avatar ${small ? 'sm' : ''} ${crea ? 'crea' : ''}`} title={person?.full_name}>{initials(person?.full_name)}</span>;
+  const style = person?.avatar_color ? { background: person.avatar_color, color: '#fff' } : undefined;
+  return (
+    <span className={`avatar ${small ? 'sm' : ''} ${big ? 'lg' : ''} ${crea ? 'crea' : ''}`} title={person?.full_name} style={style}>
+      {person?.avatar_path ? <img src={`/api/avatars/${person.avatar_path}`} alt="" /> : initials(person?.full_name)}
+      {presence && <i className={`pdot p-${PRESENCE[presence]?.tone || 'neutral'}`} aria-hidden="true" />}
+    </span>
+  );
+}
+export function PresencePill({ presence, note }) {
+  const p = PRESENCE[presence] || PRESENCE.travail;
+  return <span className={`pill t-${p.tone === 'neutral' ? 'neutral' : p.tone}`} title={note || undefined}>{p.label}{note ? ` · ${note}` : ''}</span>;
+}
+/** Fenêtre modale simple (Échap pour fermer). */
+export function Modal({ title, onClose, children, wide }) {
+  useEffect(() => {
+    const k = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <>
+      <div className="scrim" style={{ zIndex: 60 }} onClick={onClose} />
+      <div className={`card modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="spread"><h2>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer"><Icon name="x" size={16} /></button></div>
+        {children}
+      </div>
+    </>
+  );
+}
+export function Empty({ mood = 'neutre', children }) {
+  return <div className="empty"><img src={`./brio/brio-${mood}.svg`} alt="" width="110" height="100" />{children}</div>;
 }
 export function Avatars({ people }) {
   return <span className="avatars">{people.map((p) => <Avatar key={p?.id} person={p} small />)}</span>;
 }
 export function StatusPill({ status, role }) {
-  const s = STATUS[status];
+  const s = STATUS[status] || STATUS.brouillon;
   return <span className={`pill t-${s.tone}`}>{role === 'crea' ? s.crea : s.com}</span>;
 }
 export function Due({ date, done }) {

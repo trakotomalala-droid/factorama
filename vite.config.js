@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// base './' : l'application fonctionne sur GitHub Pages (sous-dossier /factorama/) comme en local.
+// En développement, l'API est servie par le serveur local FACTORAMA (npm start, port 8080).
 export default defineConfig({
   plugins: [react()],
   base: './',
+  server: { proxy: { '/api': 'http://localhost:8080' } },
+  build: { chunkSizeWarningLimit: 900 },
 });

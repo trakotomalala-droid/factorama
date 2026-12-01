@@ -4,10 +4,10 @@ import { api } from '../lib/api.js';
 import { fmtDateTime } from '../lib/utils.js';
 import { Icon } from './ui.jsx';
 
-const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'chat', message: 'chat', started: 'board' };
+const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'edit', message: 'chat', dm: 'chat', mention: 'chat', started: 'board', updated: 'edit', report: 'clock', leave: 'calendar', admin: 'settings' };
 
 export default function Notifications({ onClose }) {
-  const { data, open, reload } = useApp();
+  const { data, open, go, reload } = useApp();
   const list = data.notifications;
 
   useEffect(() => {
@@ -16,8 +16,15 @@ export default function Notifications({ onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const markAll = async () => { await api.markRead(list.filter((n) => !n.read).map((n) => n.id)); reload(); };
-  const click = async (n) => { if (!n.read) await api.markRead([n.id]); reload(); if (n.brief_id) open(n.brief_id); };
+  const markAll = async () => { await api.markAllNotifsRead(); reload(); };
+  const click = async (n) => {
+    if (!n.read) api.markNotifsRead([n.id]).then(reload).catch(() => {});
+    if (n.link === 'time') go('time', { tab: 'rapport' });
+    else if (n.link === 'team') go('team');
+    else if (n.link && (n.link.startsWith('dm:') || ['general', 'crea', 'commerciaux'].includes(n.link))) go('chat', { channel: n.link });
+    else if (n.brief_id && data.briefs.some((b) => b.id === n.brief_id)) open(n.brief_id);
+    onClose();
+  };
 
   return (
     <>
@@ -29,7 +36,7 @@ export default function Notifications({ onClose }) {
         </div>
         {list.length === 0 && <p className="empty">Rien de neuf pour l’instant.</p>}
         {list.map((n) => (
-          <button key={n.id} type="button" className={`notif ${n.read ? '' : 'unread'}`} onClick={() => click(n)}>
+          <button key={n.id} type="button" className={`notif ${n.read ? '' : 'unread'} ${n.kind === 'oral' && !n.read ? 'urgent' : ''}`} onClick={() => click(n)}>
             <span className="ico"><Icon name={ICON[n.kind] || 'bell'} size={16} /></span>
             <span><p style={{ fontWeight: n.read ? 400 : 500 }}>{n.body}</p><time>{fmtDateTime(n.created_at)}</time></span>
           </button>

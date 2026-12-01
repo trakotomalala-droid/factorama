@@ -1,0 +1,588 @@
+// Serveur local FACTORAMA : sert l'application et son API sur le réseau du bureau.
+// Aucune donnée ne sort du serveur : base SQLite et fichiers sont stockés sur place.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import os from 'node:os';
+import { config, ROOT } from './config.js';
+import { db, all, one, run, tx, getSetting, setSetting } from './db.js';
+import {
+  uid, nowIso, localDay, publicUser, hashPassword, checkPassword, getBrief, serializeBrief, pickBriefData,
+  briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName,
+} from './store.js';
+
+const DIST = path.join(ROOT, 'dist');
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4',
+};
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+};
+
+/* ---------- Temps réel (Server-Sent Events) ---------- */
+const streams = new Set();
+let pending = null;
+function broadcast() {
+  clearTimeout(pending);
+  pending = setTimeout(() => { for (const s of streams) s.write(`data: ${Date.now()}\n\n`); }, 120);
+}
+
+/* ---------- Outils HTTP ---------- */
+function send(res, status, body, headers = {}) {
+  const isJson = typeof body !== 'string' && !Buffer.isBuffer(body);
+  res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': isJson ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(isJson ? JSON.stringify(body) : body);
+}
+function readBody(req, limit = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(httpError(413, 'Fichier trop volumineux')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+async function readJson(req) {
+  const buf = await readBody(req);
+  if (!buf.length) return {};
+  try { return JSON.parse(buf.toString('utf8')); } catch { throw httpError(400, 'Requête illisible'); }
+}
+function cookies(req) {
+  return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+}
+function currentUser(req) {
+  const token = cookies(req).fz_session;
+  if (!token) return null;
+  const s = one('SELECT * FROM sessions WHERE token = ?', token);
+  if (!s || s.expires_at < nowIso()) return null;
+  const u = one('SELECT * FROM users WHERE id = ? AND active = 1', s.user_id);
+  return u || null;
+}
+const sessionCookie = (token, days) => `fz_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.round(days * 86400)}`;
+
+/* Limitation des essais de connexion (anti force brute) */
+const attempts = new Map();
+function tooManyAttempts(key) {
+  const now = Date.now();
+  const list = (attempts.get(key) || []).filter((t) => now - t < 10 * 60 * 1000);
+  attempts.set(key, list);
+  return list.length >= 8;
+}
+
+/* ---------- Données envoyées à l'application ---------- */
+function bootstrap(user) {
+  const isAdmin = user.role === 'admin';
+  const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  const briefs = all('SELECT * FROM briefs ORDER BY created_at DESC').map(serializeBrief);
+  const reads = Object.fromEntries(all('SELECT channel, last_read_at FROM channel_reads WHERE user_id = ?', user.id).map((r) => [r.channel, r.last_read_at]));
+  // Les messages privés (dm:a:b) ne sont envoyés qu'aux deux personnes concernées.
+  const messages = all(`SELECT m.*, (SELECT json_group_array(json_object('u', user_id, 'e', emoji)) FROM reactions r WHERE r.message_id = m.id) AS reactions
+    FROM messages m WHERE m.created_at >= ? AND (m.channel NOT LIKE 'dm:%' OR m.channel LIKE ? OR m.channel LIKE ?) ORDER BY m.created_at`,
+  new Date(Date.now() - 120 * 864e5).toISOString(), `dm:${user.id}:%`, `dm:%:${user.id}`)
+    .map((m) => ({ ...m, reactions: safeJson(m.reactions, []) }));
+  return {
+    me: publicUser(user),
+    users: all('SELECT * FROM users ORDER BY full_name').map(publicUser),
+    clients: all('SELECT * FROM clients ORDER BY name COLLATE NOCASE'),
+    briefs,
+    messages,
+    reads,
+    notifications: all('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 80', user.id).map((n) => ({ ...n, read: !!n.read })),
+    time: isAdmin
+      ? all('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC, started_at DESC', since)
+      : all('SELECT * FROM time_entries WHERE user_id = ? AND day >= ? ORDER BY day DESC, started_at DESC', user.id, since),
+    leaves: all('SELECT * FROM leaves WHERE end_date >= ? ORDER BY start_date', since),
+    templates: all('SELECT * FROM templates WHERE shared = 1 OR created_by = ? ORDER BY name', user.id).map((t) => ({ ...t, data: safeJson(t.data, {}), shared: !!t.shared })),
+    gifs: all('SELECT id, name, mime, uploaded_by, created_at FROM gifs ORDER BY created_at DESC'),
+    activity: isAdmin ? all('SELECT * FROM activity WHERE created_at >= ? ORDER BY id DESC LIMIT 5000', since) : [],
+    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto') },
+    server_time: nowIso(),
+  };
+}
+
+/* ---------- Routes ---------- */
+const routes = [];
+const route = (method, pattern, handler, opts = {}) => {
+  const keys = [];
+  const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+  routes.push({ method, re, keys, handler, ...opts });
+};
+
+route('GET', '/api/setup', () => ({ needsSetup: !one('SELECT 1 FROM users LIMIT 1') }), { public: true });
+route('POST', '/api/setup', async (req, res) => {
+  if (one('SELECT 1 FROM users LIMIT 1')) throw httpError(403, 'FACTORAMA est déjà configuré');
+  const b = await readJson(req);
+  if (!b.full_name?.trim() || !b.email?.trim() || String(b.password || '').length < 8) throw httpError(400, 'Nom, e-mail et mot de passe (8 caractères minimum) sont requis');
+  const id = uid();
+  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash) VALUES (?, ?, ?, ?, ?, ?)', id, b.email.trim(), b.full_name.trim(), 'admin', b.job_title || 'Directeur de création', hashPassword(b.password));
+  if (b.agency) setSetting('agency', b.agency);
+  return login(res, id);
+}, { public: true });
+
+function login(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  run('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', token, userId, nowIso(), new Date(Date.now() + config.sessionDays * 864e5).toISOString());
+  res.setHeader('Set-Cookie', sessionCookie(token, config.sessionDays));
+  return { ok: true };
+}
+route('POST', '/api/login', async (req, res) => {
+  const ip = req.socket.remoteAddress || '';
+  if (tooManyAttempts(ip)) throw httpError(429, 'Trop d’essais. Réessayez dans 10 minutes.');
+  const b = await readJson(req);
+  const u = one('SELECT * FROM users WHERE email = ? AND active = 1', String(b.email || '').trim());
+  if (!u || !checkPassword(String(b.password || ''), u.password_hash)) {
+    attempts.get(ip)?.push(Date.now()) ?? attempts.set(ip, [Date.now()]);
+    throw httpError(401, 'E-mail ou mot de passe incorrect');
+  }
+  attempts.delete(ip);
+  return login(res, u.id);
+}, { public: true });
+route('POST', '/api/logout', (req, res) => {
+  const t = cookies(req).fz_session; if (t) run('DELETE FROM sessions WHERE token = ?', t);
+  res.setHeader('Set-Cookie', sessionCookie('', 0));
+  return { ok: true };
+}, { public: true });
+
+route('GET', '/api/bootstrap', (req, res, { user }) => bootstrap(user));
+
+/* --- Profil et espace personnel --- */
+route('PATCH', '/api/me', async (req, res, { user }) => {
+  const b = await readJson(req);
+  const prefs = b.prefs ? JSON.stringify({ ...safeJson(user.prefs, {}), ...b.prefs }) : user.prefs;
+  run('UPDATE users SET full_name = ?, job_title = ?, avatar_color = ?, prefs = ? WHERE id = ?',
+    (b.full_name ?? user.full_name).trim() || user.full_name, b.job_title ?? user.job_title, b.avatar_color ?? user.avatar_color, prefs, user.id);
+  return { ok: true };
+});
+route('POST', '/api/me/presence', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!['travail', 'pause', 'reunion', 'absent', 'conge', 'teletravail', 'autre'].includes(b.presence)) throw httpError(400, 'Statut inconnu');
+  run('UPDATE users SET presence = ?, presence_note = ?, presence_at = ? WHERE id = ?', b.presence, String(b.note || '').slice(0, 80), nowIso(), user.id);
+  return { ok: true };
+});
+route('POST', '/api/me/password', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!checkPassword(String(b.current || ''), user.password_hash)) throw httpError(400, 'Mot de passe actuel incorrect');
+  if (String(b.next || '').length < 8) throw httpError(400, 'Le nouveau mot de passe doit faire au moins 8 caractères');
+  run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hashPassword(b.next), user.id);
+  return { ok: true };
+});
+route('POST', '/api/me/avatar', async (req, res, { user }) => {
+  const buf = await readBody(req, 3 * 1024 * 1024);
+  const type = req.headers['content-type'] || '';
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(type)) throw httpError(400, 'Image PNG, JPEG, WebP ou GIF attendue');
+  const dir = path.join(config.dataDir, 'avatars'); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${user.id}.${type.split('/')[1]}`);
+  for (const f of fs.readdirSync(dir)) if (f.startsWith(user.id)) fs.rmSync(path.join(dir, f));
+  fs.writeFileSync(file, buf);
+  run('UPDATE users SET avatar_path = ? WHERE id = ?', path.basename(file) + '?v=' + Date.now(), user.id);
+  return { ok: true };
+});
+route('GET', '/api/avatars/:file', (req, res, { params }) => {
+  const f = path.join(config.dataDir, 'avatars', path.basename(params.file));
+  if (!fs.existsSync(f)) throw httpError(404, 'Introuvable');
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'private, max-age=86400' });
+  fs.createReadStream(f).pipe(res);
+  return null;
+});
+
+/* --- Comptes (directeur de création) --- */
+const adminOnly = (user) => { if (user.role !== 'admin') throw httpError(403, 'Réservé au directeur de création'); };
+route('POST', '/api/users', async (req, res, { user }) => {
+  adminOnly(user);
+  const b = await readJson(req);
+  if (!b.full_name?.trim() || !b.email?.trim()) throw httpError(400, 'Nom et e-mail requis');
+  if (!['commercial', 'crea', 'admin'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
+  if (String(b.password || '').length < 8) throw httpError(400, 'Mot de passe provisoire : 8 caractères minimum');
+  if (one('SELECT 1 FROM users WHERE email = ?', b.email.trim())) throw httpError(400, 'Cette adresse e-mail est déjà utilisée');
+  const id = uid();
+  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, must_change_password) VALUES (?, ?, ?, ?, ?, ?, 1)',
+    id, b.email.trim(), b.full_name.trim(), b.role, b.job_title || '', hashPassword(b.password));
+  logActivity(user.id, null, 'compte_cree', b.full_name);
+  return { id };
+});
+route('PATCH', '/api/users/:id', async (req, res, { user, params }) => {
+  adminOnly(user);
+  const b = await readJson(req);
+  const u = one('SELECT * FROM users WHERE id = ?', params.id); if (!u) throw httpError(404, 'Compte introuvable');
+  if (u.id === user.id && (b.role && b.role !== 'admin' || b.active === false)) throw httpError(400, 'Vous ne pouvez pas retirer vos propres droits administrateur');
+  run('UPDATE users SET full_name = ?, role = ?, job_title = ?, active = ? WHERE id = ?',
+    b.full_name ?? u.full_name, b.role ?? u.role, b.job_title ?? u.job_title, b.active === undefined ? u.active : (b.active ? 1 : 0), u.id);
+  if (b.active === false) run('DELETE FROM sessions WHERE user_id = ?', u.id);
+  logActivity(user.id, null, 'compte_modifie', u.full_name);
+  return { ok: true };
+});
+route('POST', '/api/users/:id/password', async (req, res, { user, params }) => {
+  adminOnly(user);
+  const b = await readJson(req);
+  if (String(b.password || '').length < 8) throw httpError(400, '8 caractères minimum');
+  run('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', hashPassword(b.password), params.id);
+  run('DELETE FROM sessions WHERE user_id = ?', params.id);
+  return { ok: true };
+});
+route('PATCH', '/api/settings', async (req, res, { user }) => {
+  adminOnly(user);
+  const b = await readJson(req);
+  if (b.report_hour !== undefined) { const h = Number(b.report_hour); if (!(h >= 8 && h <= 22)) throw httpError(400, 'Heure entre 8 et 22'); setSetting('report_hour', h); }
+  if (b.agency !== undefined) setSetting('agency', String(b.agency).slice(0, 60));
+  return { ok: true };
+});
+
+/* --- Clients --- */
+route('POST', '/api/clients', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!b.name?.trim()) throw httpError(400, 'Nom du client requis');
+  const id = uid();
+  run('INSERT INTO clients (id, name, contact, email, phone, sector, charte_url, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, b.name.trim(), b.contact || '', b.email || '', b.phone || '', b.sector || '', b.charte_url || '', b.notes || '', user.id);
+  logActivity(user.id, null, 'client_cree', b.name);
+  return one('SELECT * FROM clients WHERE id = ?', id);
+});
+route('PATCH', '/api/clients/:id', async (req, res, { params }) => {
+  const b = await readJson(req);
+  const c = one('SELECT * FROM clients WHERE id = ?', params.id); if (!c) throw httpError(404, 'Client introuvable');
+  const v = { ...c, ...b };
+  run('UPDATE clients SET name = ?, contact = ?, email = ?, phone = ?, sector = ?, charte_url = ?, notes = ? WHERE id = ?', v.name, v.contact, v.email, v.phone, v.sector, v.charte_url, v.notes, c.id);
+  return { ok: true };
+});
+
+/* --- Briefs --- */
+function setAssignees(id, ids) {
+  run('DELETE FROM brief_assignees WHERE brief_id = ?', id);
+  for (const u of [...new Set(ids || [])]) if (one('SELECT 1 FROM users WHERE id = ?', u)) run('INSERT INTO brief_assignees (brief_id, user_id) VALUES (?, ?)', id, u);
+}
+route('POST', '/api/briefs', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!b.project_name?.trim()) throw httpError(400, 'Nom du projet requis');
+  const id = tx(() => {
+    const r = run('INSERT INTO briefs (project_name, client_id, data, deadline, priority, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      b.project_name.trim(), b.client_id || null, JSON.stringify(pickBriefData(b)), b.deadline || null, b.priority === 'urgente' ? 'urgente' : 'normale', 'brouillon', user.id);
+    const newId = Number(r.lastInsertRowid);
+    setAssignees(newId, b.assignees);
+    logActivity(user.id, newId, 'brief_cree', b.project_name);
+    return newId;
+  });
+  return getBrief(id);
+});
+route('PATCH', '/api/briefs/:id', async (req, res, { user, params }) => {
+  const cur = one('SELECT * FROM briefs WHERE id = ?', params.id); if (!cur) throw httpError(404, 'Brief introuvable');
+  if (cur.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seul l’auteur du brief ou le directeur de création peut le modifier');
+  const b = await readJson(req);
+  const data = { ...safeJson(cur.data, {}), ...pickBriefData(b) };
+  tx(() => {
+    run('UPDATE briefs SET project_name = ?, client_id = ?, data = ?, deadline = ?, priority = ?, updated_at = ? WHERE id = ?',
+      (b.project_name ?? cur.project_name).trim(), b.client_id ?? cur.client_id, JSON.stringify(data), b.deadline === undefined ? cur.deadline : (b.deadline || null),
+      b.priority ? (b.priority === 'urgente' ? 'urgente' : 'normale') : cur.priority, nowIso(), cur.id);
+    if (Array.isArray(b.assignees)) setAssignees(cur.id, b.assignees);
+    if (cur.status !== 'brouillon') { postMessage(`brief:${cur.id}`, null, `${user.full_name} a mis à jour le brief`, 'system'); }
+  });
+  if (cur.status !== 'brouillon') notify(all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', cur.id).map((r) => r.user_id).filter((u) => u !== user.id), cur.id, 'updated', `${user.full_name} a mis à jour « ${cur.project_name} »`);
+  return getBrief(cur.id);
+});
+route('DELETE', '/api/briefs/:id', (req, res, { user, params }) => {
+  const cur = one('SELECT * FROM briefs WHERE id = ?', params.id); if (!cur) throw httpError(404, 'Brief introuvable');
+  if (!(user.role === 'admin' || (cur.created_by === user.id && cur.status === 'brouillon'))) throw httpError(403, 'Suppression non autorisée');
+  // Les fichiers du dossier projet restent sur le disque, par sécurité.
+  tx(() => { run('DELETE FROM briefs WHERE id = ?', cur.id); run('DELETE FROM messages WHERE channel = ?', `brief:${cur.id}`); run('DELETE FROM notifications WHERE brief_id = ?', cur.id); });
+  logActivity(user.id, null, 'brief_supprime', cur.project_name);
+  return { ok: true };
+});
+route('POST', '/api/briefs/:id/action', async (req, res, { user, params }) => {
+  const b = await readJson(req);
+  return briefAction(user, Number(params.id), b.action, b);
+});
+
+/* --- Fichiers --- */
+route('POST', '/api/briefs/:id/files', async (req, res, { user, params, query }) => {
+  const b = one('SELECT * FROM briefs WHERE id = ?', params.id); if (!b) throw httpError(404, 'Brief introuvable');
+  const folder = query.get('folder');
+  if (!['jpeg', 'montage', 'source'].includes(folder)) throw httpError(400, 'Dossier inconnu');
+  const tag = ['pj', 'charte'].includes(query.get('tag')) ? query.get('tag') : null;
+  const buf = await readBody(req, config.maxUploadMb * 1024 * 1024);
+  const id = storeFile(b, folder, query.get('name'), buf, user.id, tag);
+  return { id };
+});
+route('POST', '/api/briefs/:id/links', async (req, res, { user, params }) => {
+  const b = await readJson(req);
+  if (!['jpeg', 'montage', 'source'].includes(b.folder) || !b.url?.trim()) throw httpError(400, 'Lien incomplet');
+  run('INSERT INTO files (id, brief_id, folder, tag, name, url, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?)', uid(), params.id, b.folder, b.tag || null, (b.name || b.url).trim(), b.url.trim(), user.id);
+  return { ok: true };
+});
+route('DELETE', '/api/files/:id', (req, res, { user, params }) => {
+  const f = one('SELECT * FROM files WHERE id = ?', params.id); if (!f) throw httpError(404, 'Fichier introuvable');
+  if (f.uploaded_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seule la personne qui a déposé le fichier peut le retirer');
+  if (f.path) {
+    // On ne détruit rien : le fichier part dans la corbeille FACTORAMA du serveur.
+    const from = absPath(f.path);
+    if (fs.existsSync(from)) {
+      const bin = path.join(config.dataDir, 'corbeille', new Date().toISOString().slice(0, 10)); fs.mkdirSync(bin, { recursive: true });
+      fs.renameSync(from, path.join(bin, `${Date.now()}-${path.basename(from)}`));
+    }
+  }
+  run('DELETE FROM files WHERE id = ?', f.id);
+  return { ok: true };
+});
+route('GET', '/api/files/:id', (req, res, { params, query }) => {
+  const f = one('SELECT * FROM files WHERE id = ?', params.id); if (!f?.path) throw httpError(404, 'Fichier introuvable');
+  const p = absPath(f.path);
+  if (!fs.existsSync(p)) throw httpError(404, 'Le fichier n’est plus sur le serveur');
+  const inline = query.get('inline') === '1';
+  res.writeHead(200, {
+    ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Content-Length': fs.statSync(p).size,
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'Cache-Control': 'private, no-store',
+  });
+  fs.createReadStream(p).pipe(res);
+  return null;
+});
+
+/* --- Messages (chat) --- */
+route('POST', '/api/messages', async (req, res, { user }) => {
+  const b = await readJson(req);
+  const channel = String(b.channel || '');
+  if (!/^(general|crea|commerciaux|brief:\d+|dm:[\w-]+:[\w-]+)$/.test(channel)) throw httpError(400, 'Canal inconnu');
+  const body = String(b.body || '').slice(0, 4000);
+  if (!body.trim() && !b.gif) throw httpError(400, 'Message vide');
+  if (channel.startsWith('dm:')) {
+    const pair = channel.split(':').slice(1);
+    if (!pair.includes(user.id) || pair[0] > pair[1] || pair[0] === pair[1] || !one('SELECT 1 FROM users WHERE id = ?', pair.find((u) => u !== user.id))) throw httpError(403, 'Conversation privée inaccessible');
+  }
+  const id = postMessage(channel, user.id, body, 'msg', b.gif ? String(b.gif).slice(0, 80) : null);
+  run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, channel, nowIso());
+  // Notifications : fil d'un brief → les personnes du brief ; mentions @Prénom → la personne.
+  const preview = body.trim() ? body.slice(0, 90) : 'a envoyé un GIF';
+  if (channel.startsWith('brief:')) {
+    const bid = Number(channel.slice(6)); const br = one('SELECT * FROM briefs WHERE id = ?', bid);
+    if (br) notify([br.created_by, ...all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', bid).map((r) => r.user_id)].filter((u) => u !== user.id), bid, 'message', `${user.full_name} : ${preview}`);
+  } else if (channel.startsWith('dm:')) {
+    notify(channel.split(':').slice(1).filter((u) => u !== user.id), null, 'dm', `${user.full_name} : ${preview}`, channel);
+  }
+  const mentioned = all('SELECT id, full_name FROM users WHERE active = 1').filter((u) => u.id !== user.id && body.toLowerCase().includes('@' + u.full_name.split(' ')[0].toLowerCase()));
+  if (mentioned.length && !channel.startsWith('dm:')) notify(mentioned.map((u) => u.id), channel.startsWith('brief:') ? Number(channel.slice(6)) : null, 'mention', `${user.full_name} vous a mentionné : ${preview}`, channel);
+  return { id };
+});
+route('POST', '/api/messages/:id/react', async (req, res, { user, params }) => {
+  const b = await readJson(req);
+  const emoji = String(b.emoji || '').slice(0, 16); if (!emoji) throw httpError(400, 'Emoji manquant');
+  const msg = one('SELECT channel FROM messages WHERE id = ?', params.id);
+  if (!msg || (msg.channel.startsWith('dm:') && !msg.channel.split(':').includes(user.id))) throw httpError(404, 'Message introuvable');
+  if (one('SELECT 1 FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?', params.id, user.id, emoji)) run('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?', params.id, user.id, emoji);
+  else run('INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)', params.id, user.id, emoji);
+  return { ok: true };
+});
+route('POST', '/api/channels/read', async (req, res, { user }) => {
+  const b = await readJson(req);
+  run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, String(b.channel), nowIso());
+  return { ok: true, silent: true };
+});
+
+/* --- GIF (bibliothèque locale) --- */
+route('POST', '/api/gifs', async (req, res, { user, query }) => {
+  const type = req.headers['content-type'] || '';
+  if (!/^image\/(gif|webp|png)$/.test(type)) throw httpError(400, 'GIF, WebP ou PNG animé attendu');
+  const buf = await readBody(req, 12 * 1024 * 1024);
+  const dir = path.join(config.dataDir, 'gifs'); fs.mkdirSync(dir, { recursive: true });
+  const id = uid(); const file = `${id}.${type.split('/')[1]}`;
+  fs.writeFileSync(path.join(dir, file), buf);
+  run('INSERT INTO gifs (id, name, path, mime, uploaded_by) VALUES (?, ?, ?, ?, ?)', id, safeName(query.get('name') || 'GIF').slice(0, 60), file, type, user.id);
+  return { id };
+});
+route('GET', '/api/gifs/:id', (req, res, { params }) => {
+  const g = one('SELECT * FROM gifs WHERE id = ?', params.id); if (!g) throw httpError(404, 'GIF introuvable');
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': g.mime, 'Cache-Control': 'private, max-age=604800' });
+  fs.createReadStream(path.join(config.dataDir, 'gifs', g.path)).pipe(res);
+  return null;
+});
+route('DELETE', '/api/gifs/:id', (req, res, { user, params }) => {
+  const g = one('SELECT * FROM gifs WHERE id = ?', params.id); if (!g) throw httpError(404, 'GIF introuvable');
+  if (g.uploaded_by !== user.id && user.role !== 'admin') throw httpError(403, 'Non autorisé');
+  run('DELETE FROM gifs WHERE id = ?', g.id); fs.rmSync(path.join(config.dataDir, 'gifs', g.path), { force: true });
+  return { ok: true };
+});
+
+/* --- Notifications --- */
+route('POST', '/api/notifications/read', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (b.all) run('UPDATE notifications SET read = 1 WHERE user_id = ?', user.id);
+  else for (const id of b.ids || []) run('UPDATE notifications SET read = 1 WHERE id = ? AND user_id = ?', id, user.id);
+  return { ok: true };
+});
+
+/* --- Temps passé --- */
+function stopRunning(userId) {
+  const r = one('SELECT * FROM time_entries WHERE user_id = ? AND ended_at IS NULL AND started_at IS NOT NULL', userId);
+  if (!r) return null;
+  const end = new Date();
+  const minutes = Math.max(1, Math.round((end - new Date(r.started_at)) / 60000));
+  run('UPDATE time_entries SET ended_at = ?, minutes = ? WHERE id = ?', end.toISOString(), minutes, r.id);
+  return r.id;
+}
+route('POST', '/api/time/start', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (b.brief_id && !one('SELECT 1 FROM briefs WHERE id = ?', b.brief_id)) throw httpError(400, 'Brief introuvable');
+  stopRunning(user.id);
+  const id = uid();
+  run("INSERT INTO time_entries (id, user_id, brief_id, activity, note, day, started_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'chrono')",
+    id, user.id, b.brief_id || null, b.activity || 'Création graphique', b.note || '', localDay(), nowIso());
+  return { id };
+});
+route('POST', '/api/time/stop', (req, res, { user }) => ({ id: stopRunning(user.id) }));
+route('POST', '/api/time', async (req, res, { user }) => {
+  const b = await readJson(req);
+  const minutes = Math.round(Number(b.minutes));
+  if (!(minutes > 0 && minutes <= 24 * 60)) throw httpError(400, 'Durée invalide');
+  if (b.brief_id && !one('SELECT 1 FROM briefs WHERE id = ?', b.brief_id)) throw httpError(400, 'Brief introuvable');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.day || '')) throw httpError(400, 'Date invalide');
+  const owner = user.role === 'admin' && b.user_id ? b.user_id : user.id;
+  run("INSERT INTO time_entries (id, user_id, brief_id, activity, note, day, minutes, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'manuel')",
+    uid(), owner, b.brief_id || null, b.activity || 'Autre', b.note || '', b.day, minutes);
+  return { ok: true };
+});
+route('PATCH', '/api/time/:id', async (req, res, { user, params }) => {
+  const t = one('SELECT * FROM time_entries WHERE id = ?', params.id); if (!t) throw httpError(404, 'Entrée introuvable');
+  if (t.user_id !== user.id && user.role !== 'admin') throw httpError(403, 'Non autorisé');
+  const b = await readJson(req);
+  const minutes = b.minutes !== undefined ? Math.round(Number(b.minutes)) : t.minutes;
+  if (t.ended_at || !t.started_at) { if (!(minutes > 0 && minutes <= 1440)) throw httpError(400, 'Durée invalide'); }
+  run('UPDATE time_entries SET brief_id = ?, activity = ?, note = ?, minutes = ?, day = ? WHERE id = ?',
+    b.brief_id === undefined ? t.brief_id : (b.brief_id || null), b.activity ?? t.activity, b.note ?? t.note, minutes, b.day ?? t.day, t.id);
+  return { ok: true };
+});
+route('DELETE', '/api/time/:id', (req, res, { user, params }) => {
+  const t = one('SELECT * FROM time_entries WHERE id = ?', params.id); if (!t) throw httpError(404, 'Entrée introuvable');
+  if (t.user_id !== user.id && user.role !== 'admin') throw httpError(403, 'Non autorisé');
+  run('DELETE FROM time_entries WHERE id = ?', t.id);
+  return { ok: true };
+});
+
+/* --- Congés --- */
+route('POST', '/api/leaves', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.start_date || '') || !/^\d{4}-\d{2}-\d{2}$/.test(b.end_date || '') || b.end_date < b.start_date) throw httpError(400, 'Dates invalides');
+  const owner = user.role === 'admin' && b.user_id ? b.user_id : user.id;
+  const kind = ['conge', 'rtt', 'maladie', 'formation', 'deplacement', 'autre'].includes(b.kind) ? b.kind : 'conge';
+  run('INSERT INTO leaves (id, user_id, start_date, end_date, kind, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', uid(), owner, b.start_date, b.end_date, kind, String(b.note || '').slice(0, 120), user.id);
+  const admins = all("SELECT id FROM users WHERE role = 'admin' AND active = 1").map((r) => r.id).filter((u) => u !== user.id);
+  notify(admins, null, 'leave', `${userName(owner)} sera absent(e) du ${b.start_date.split('-').reverse().join('/')} au ${b.end_date.split('-').reverse().join('/')}`, 'team');
+  return { ok: true };
+});
+route('DELETE', '/api/leaves/:id', (req, res, { user, params }) => {
+  const l = one('SELECT * FROM leaves WHERE id = ?', params.id); if (!l) throw httpError(404, 'Absence introuvable');
+  if (l.user_id !== user.id && user.role !== 'admin') throw httpError(403, 'Non autorisé');
+  run('DELETE FROM leaves WHERE id = ?', l.id);
+  return { ok: true };
+});
+
+/* --- Modèles de brief --- */
+route('POST', '/api/templates', async (req, res, { user }) => {
+  const b = await readJson(req);
+  if (!b.name?.trim()) throw httpError(400, 'Nom du modèle requis');
+  run('INSERT INTO templates (id, name, description, data, created_by, shared) VALUES (?, ?, ?, ?, ?, ?)', uid(), b.name.trim(), b.description || '', JSON.stringify(b.data || {}), user.id, b.shared === false ? 0 : 1);
+  return { ok: true };
+});
+route('DELETE', '/api/templates/:id', (req, res, { user, params }) => {
+  const t = one('SELECT * FROM templates WHERE id = ?', params.id); if (!t) throw httpError(404, 'Modèle introuvable');
+  if (t.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Non autorisé');
+  run('DELETE FROM templates WHERE id = ?', t.id);
+  return { ok: true };
+});
+
+/* --- Flux temps réel --- */
+route('GET', '/api/events', (req, res) => {
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  res.write('retry: 3000\n\n');
+  streams.add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  req.on('close', () => { clearInterval(ping); streams.delete(res); });
+  return null;
+});
+
+/* ---------- Rapport quotidien (17 h par défaut) ---------- */
+function dailyReportTick() {
+  const now = new Date();
+  const today = localDay(now);
+  // Chrono oublié la veille : on l'arrête à 20 h le jour même (modifiable ensuite dans « Mon temps »).
+  for (const t of all('SELECT * FROM time_entries WHERE ended_at IS NULL AND started_at IS NOT NULL AND day < ?', today)) {
+    const start = new Date(t.started_at); const end = new Date(start); end.setHours(20, 0, 0, 0);
+    if (end <= start) end.setTime(start.getTime() + 60000);
+    run("UPDATE time_entries SET ended_at = ?, minutes = ?, note = TRIM(note || ' (chrono arrêté automatiquement)') WHERE id = ?", end.toISOString(), Math.max(1, Math.round((end - start) / 60000)), t.id);
+  }
+  if (now.getHours() < reportHour() || getSetting('last_daily_report') === today) return;
+  setSetting('last_daily_report', today);
+  const weekend = [0, 6].includes(now.getDay());
+  const users = all('SELECT id FROM users WHERE active = 1');
+  for (const u of users) {
+    const has = one('SELECT 1 FROM time_entries WHERE user_id = ? AND day = ?', u.id, today);
+    if (weekend && !has) continue;
+    const mins = one('SELECT COALESCE(SUM(CASE WHEN ended_at IS NULL AND started_at IS NOT NULL THEN (julianday(?) - julianday(started_at)) * 1440 ELSE minutes END), 0) AS m FROM time_entries WHERE user_id = ? AND day = ?', now.toISOString(), u.id, today).m;
+    const h = Math.floor(mins / 60), m = Math.round(mins % 60);
+    notify([u.id], null, 'report', mins > 0
+      ? `Votre rapport du jour est prêt (${h} h ${String(m).padStart(2, '0')}). Un clic pour le copier dans Furious.`
+      : 'Votre rapport du jour est prêt, mais aucun temps n’a été saisi aujourd’hui. Pensez à le compléter.', 'time');
+  }
+  broadcast();
+}
+
+/* ---------- Sauvegarde automatique de la base (1 par jour, 30 jours gardés) ---------- */
+function backupTick() {
+  const dir = path.join(config.dataDir, 'sauvegardes');
+  const file = path.join(dir, `factorama-${localDay()}.db`);
+  if (fs.existsSync(file)) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+    const old = fs.readdirSync(dir).filter((f) => /^factorama-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -30);
+    for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
+  } catch (e) { console.error('Sauvegarde impossible :', e.message); }
+}
+
+/* ---------- Serveur ---------- */
+function serveStatic(req, res, pathname) {
+  let file = path.join(DIST, path.normalize(pathname).replace(/^([/\\])+/, ''));
+  if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
+  if (!fs.existsSync(file)) return send(res, 500, 'Application non construite : lancez « npm run build ».');
+  const ext = path.extname(file);
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  fs.createReadStream(file).pipe(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, decodeURIComponent(url.pathname));
+  // Les requêtes qui modifient doivent venir de l'application elle-même (protection CSRF).
+  if (req.method !== 'GET' && req.headers['x-factorama'] !== '1') return send(res, 403, { error: 'Requête refusée' });
+  const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
+  if (!r) return send(res, 404, { error: 'Route inconnue' });
+  const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(url.pathname.match(r.re)[i + 1])]));
+  try {
+    const user = currentUser(req);
+    if (!r.public && !user) return send(res, 401, { error: 'Session expirée, reconnectez-vous' });
+    const out = await r.handler(req, res, { user, params, query: url.searchParams });
+    if (out !== null) send(res, 200, out);
+    if (req.method !== 'GET' && !out?.silent) broadcast();
+  } catch (e) {
+    if (!e.status) console.error(e);
+    if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Erreur interne du serveur' });
+  }
+});
+server.requestTimeout = 0; // gros fichiers : pas de coupure
+server.listen(config.port, config.host, () => {
+  fs.mkdirSync(config.projectsDir, { recursive: true });
+  const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  console.log('\n  FACTORAMA est lancé.');
+  console.log(`  Sur ce poste :        http://localhost:${config.port}`);
+  for (const ip of ips) console.log(`  Sur le réseau Facto : http://${ip}:${config.port}`);
+  console.log(`  Données :             ${config.dataDir}`);
+  console.log(`  Dossiers projet :     ${config.projectsDir}\n`);
+});
+setInterval(dailyReportTick, 30000);
+dailyReportTick();
+backupTick();
+setInterval(backupTick, 3600 * 1000);
+setInterval(() => run('DELETE FROM sessions WHERE expires_at < ?', nowIso()), 3600 * 1000);
+
+export { server, broadcast };

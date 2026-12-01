@@ -1,117 +1,127 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { ROLE_LABEL } from '../lib/constants.js';
 import { Brand } from '../components/Sidebar.jsx';
-import { Avatar, Btn, Icon } from '../components/ui.jsx';
+import { Btn, Icon } from '../components/ui.jsx';
 
-function DateCard() {
+function DateCard({ line = 'Un bon jour pour un brief clair.' }) {
   const d = new Date();
   const month = d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
   return (
     <div className="glass date-card">
-      <div className="sphere" aria-hidden="true" />
+      <img className="date-brio" src="./brio/brio-accueil.svg" alt="Brio vous salue" width="170" height="155" />
       <div className="big">{month.charAt(0).toUpperCase() + month.slice(1)}<span>{d.getFullYear()}</span></div>
-      <p className="muted" style={{ maxWidth: 150 }}>
+      <p className="muted" style={{ maxWidth: 170 }}>
         {d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-        <br />Un bon jour pour un brief clair.
+        <br />{line}
       </p>
-      <p className="eyebrow">Facto · interne</p>
+      <p className="eyebrow">Facto · serveur du bureau</p>
     </div>
   );
 }
 
-export default function Login({ onLogged }) {
-  const [tab, setTab] = useState('in');
-  const [form, setForm] = useState({ email: '', password: '', full_name: '', role: 'commercial' });
-  const [err, setErr] = useState('');
-  const [info, setInfo] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [demoPeople, setDemoPeople] = useState([]);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  useEffect(() => {
-    if (api.mode === 'demo') api.loadAll(null).then((d) => setDemoPeople(d.profiles));
-  }, []);
-
-  async function submit(e) {
-    e.preventDefault();
-    setErr(''); setInfo(''); setBusy(true);
-    try {
-      if (tab === 'in') { await api.signIn(form.email, form.password); onLogged(); }
-      else if (tab === 'up') {
-        if (!form.full_name.trim()) throw new Error('Indiquez votre prénom et nom.');
-        if (form.password.length < 8) throw new Error('Le mot de passe doit faire au moins 8 caractères.');
-        const r = await api.signUp(form);
-        if (r.needsConfirmation) { setInfo('Compte créé. Ouvrez le lien reçu par e-mail pour le confirmer, puis connectez-vous.'); setTab('in'); }
-        else onLogged();
-      } else {
-        await api.resetPassword(form.email);
-        setInfo('Si ce compte existe, un e-mail de réinitialisation vient de partir.');
-      }
-    } catch (e2) { setErr(e2.message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : e2.message); }
-    setBusy(false);
-  }
-
+function Shell({ children, line }) {
   return (
     <div className="login-wrap">
       <div className="orb a" aria-hidden="true" />
       <div className="orb b" aria-hidden="true" />
-      <div className="login-grid">
-        <form className="glass login-card" onSubmit={submit}>
-          <div className="spread"><Brand />
-            {api.mode !== 'demo' && (
-              <div className="tabs" role="group">
-                <button type="button" aria-pressed={tab !== 'up'} onClick={() => setTab('in')}>Connexion</button>
-                <button type="button" aria-pressed={tab === 'up'} onClick={() => setTab('up')}>Créer un compte</button>
-              </div>
-            )}
-          </div>
-          <h1>{tab === 'up' ? 'Bienvenue' : tab === 'reset' ? 'Mot de passe' : 'Log in'}</h1>
-
-          {api.mode === 'demo' ? (
-            <>
-              <p className="muted">Mode démo : choisissez qui vous êtes pour essayer FACTORAMA. Les données restent dans ce navigateur.</p>
-              <div className="demo-people">
-                {demoPeople.map((p) => (
-                  <button key={p.id} type="button" className="person" onClick={async () => { await api.demoLogin(p.id); onLogged(); }}>
-                    <Avatar person={p} />
-                    <span><b style={{ fontWeight: 500 }}>{p.full_name}</b><small>{ROLE_LABEL[p.role]}</small></span>
-                    <span className="check" style={{ border: 0 }}><Icon name="arrow" size={15} /></span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              {tab === 'up' && (
-                <>
-                  <div className="input-icon"><span className="ic"><Icon name="user" size={15} /></span>
-                    <input className="input" placeholder="Prénom et nom" value={form.full_name} onChange={set('full_name')} autoComplete="name" aria-label="Prénom et nom" /></div>
-                  <div className="tabs" role="group" aria-label="Mon métier" style={{ alignSelf: 'flex-start' }}>
-                    <button type="button" aria-pressed={form.role === 'commercial'} onClick={() => setForm((f) => ({ ...f, role: 'commercial' }))}>Je suis commercial(e)</button>
-                    <button type="button" aria-pressed={form.role === 'crea'} onClick={() => setForm((f) => ({ ...f, role: 'crea' }))}>Je suis créa</button>
-                  </div>
-                </>
-              )}
-              <div className="input-icon"><span className="ic"><Icon name="mail" size={15} /></span>
-                <input className="input" type="email" required placeholder="adresse e-mail" value={form.email} onChange={set('email')} autoComplete="email" aria-label="Adresse e-mail" /></div>
-              {tab !== 'reset' && (
-                <div className="input-icon"><span className="ic"><Icon name="key" size={15} /></span>
-                  <input className="input" type="password" required placeholder="mot de passe" value={form.password} onChange={set('password')} autoComplete={tab === 'up' ? 'new-password' : 'current-password'} aria-label="Mot de passe" style={{ paddingRight: 110 }} />
-                  {tab === 'in' && <button type="button" className="btn sm" style={{ position: 'absolute', right: 6, top: 6 }} onClick={() => setTab('reset')}>Oublié ?</button>}
-                </div>
-              )}
-              {err && <p className="error">{err}</p>}
-              {info && <p className="success">{info}</p>}
-              <div className="spread">
-                <p className="small muted" style={{ maxWidth: 210 }}>{tab === 'reset' ? <button type="button" className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => setTab('in')}>Retour à la connexion</button> : 'Accès réservé à l’équipe Facto.'}</p>
-                <Btn kind="dark" arrow type="submit" disabled={busy}>{tab === 'up' ? 'Créer' : tab === 'reset' ? 'Envoyer' : 'Entrer'}</Btn>
-              </div>
-            </>
-          )}
-        </form>
-        <DateCard />
-      </div>
+      <div className="login-grid">{children}<DateCard line={line} /></div>
     </div>
+  );
+}
+
+function Input({ icon, ...rest }) {
+  return <div className="input-icon"><span className="ic"><Icon name={icon} size={15} /></span><input className="input" {...rest} /></div>;
+}
+
+export default function Login({ onLogged }) {
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr(''); setBusy(true);
+    try { await api.login(form.email, form.password); await onLogged(); }
+    catch (e2) { setErr(e2.message); }
+    setBusy(false);
+  }
+
+  return (
+    <Shell>
+      <form className="glass login-card" onSubmit={submit}>
+        <Brand />
+        <h1>Log in</h1>
+        <p className="muted">Votre compte personnel Facto. Pas encore de compte ? Demandez-le au directeur de création.</p>
+        <Input icon="mail" type="email" required placeholder="adresse e-mail" value={form.email} onChange={set('email')} autoComplete="username" aria-label="Adresse e-mail" autoFocus />
+        <Input icon="key" type="password" required placeholder="mot de passe" value={form.password} onChange={set('password')} autoComplete="current-password" aria-label="Mot de passe" />
+        {err && <p className="error" role="alert">{err}</p>}
+        {forgot && <p className="success">Mot de passe oublié : demandez au directeur de création de vous en donner un provisoire depuis « Comptes ». Vous le changerez à la connexion.</p>}
+        <div className="spread">
+          <button type="button" className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => setForgot(true)}>Mot de passe oublié ?</button>
+          <Btn kind="dark" arrow type="submit" disabled={busy}>{busy ? 'Connexion…' : 'Entrer'}</Btn>
+        </div>
+        <p className="small faint"><Icon name="key" size={12} /> Connexion sécurisée au serveur du bureau. Aucune donnée ne sort de chez Facto.</p>
+      </form>
+    </Shell>
+  );
+}
+
+/** Premier lancement : création du compte du directeur de création. */
+export function Setup({ onDone }) {
+  const [f, setF] = useState({ full_name: '', email: '', password: '', password2: '', job_title: 'Directeur de création', agency: 'Facto' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  async function submit(e) {
+    e.preventDefault(); setErr('');
+    if (f.password !== f.password2) { setErr('Les deux mots de passe ne sont pas identiques.'); return; }
+    setBusy(true);
+    try { await api.setup(f); await onDone(); } catch (e2) { setErr(e2.message); }
+    setBusy(false);
+  }
+  return (
+    <Shell line="Bienvenue dans FACTORAMA !">
+      <form className="glass login-card" onSubmit={submit}>
+        <Brand />
+        <h1>Premier lancement</h1>
+        <p className="muted">Créez le compte du directeur de création. C’est lui qui créera ensuite le compte de chaque membre de l’équipe.</p>
+        <Input icon="user" required placeholder="Prénom et nom" value={f.full_name} onChange={set('full_name')} aria-label="Prénom et nom" autoFocus />
+        <Input icon="mail" type="email" required placeholder="adresse e-mail" value={f.email} onChange={set('email')} aria-label="Adresse e-mail" autoComplete="username" />
+        <Input icon="key" type="password" required minLength={8} placeholder="mot de passe (8 caractères min.)" value={f.password} onChange={set('password')} aria-label="Mot de passe" autoComplete="new-password" />
+        <Input icon="key" type="password" required minLength={8} placeholder="confirmer le mot de passe" value={f.password2} onChange={set('password2')} aria-label="Confirmer le mot de passe" autoComplete="new-password" />
+        {err && <p className="error" role="alert">{err}</p>}
+        <div className="spread"><span className="small muted">Rôle : directeur de création (administrateur)</span><Btn kind="dark" arrow type="submit" disabled={busy}>Créer et entrer</Btn></div>
+      </form>
+    </Shell>
+  );
+}
+
+/** Mot de passe provisoire : on le change avant d'entrer. */
+export function ForcePassword({ onDone }) {
+  const { me, signOut } = useApp();
+  const [f, setF] = useState({ current: '', next: '', next2: '' });
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  async function submit(e) {
+    e.preventDefault(); setErr('');
+    if (f.next !== f.next2) { setErr('Les deux mots de passe ne sont pas identiques.'); return; }
+    try { await api.changePassword(f.current, f.next); await onDone(); } catch (e2) { setErr(e2.message); }
+  }
+  return (
+    <Shell line="Votre espace vous attend.">
+      <form className="glass login-card" onSubmit={submit}>
+        <Brand />
+        <h1>Bienvenue {me.full_name.split(' ')[0]} !</h1>
+        <p className="muted">Choisissez votre mot de passe personnel pour remplacer le mot de passe provisoire.</p>
+        <Input icon="key" type="password" required placeholder="mot de passe provisoire" value={f.current} onChange={set('current')} aria-label="Mot de passe provisoire" autoComplete="current-password" />
+        <Input icon="key" type="password" required minLength={8} placeholder="nouveau mot de passe (8 caractères min.)" value={f.next} onChange={set('next')} aria-label="Nouveau mot de passe" autoComplete="new-password" />
+        <Input icon="key" type="password" required minLength={8} placeholder="confirmer" value={f.next2} onChange={set('next2')} aria-label="Confirmer le nouveau mot de passe" autoComplete="new-password" />
+        {err && <p className="error" role="alert">{err}</p>}
+        <div className="spread"><button type="button" className="btn ghost sm" onClick={signOut}>Se déconnecter</button><Btn kind="dark" arrow type="submit">Enregistrer</Btn></div>
+      </form>
+    </Shell>
   );
 }

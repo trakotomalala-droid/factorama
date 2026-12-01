@@ -1,0 +1,158 @@
+// Base de données locale FACTORAMA (SQLite intégré à Node.js, aucun service externe).
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+export const db = new DatabaseSync(path.join(config.dataDir, 'factorama.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('commercial','crea','admin')),
+  job_title TEXT DEFAULT '',
+  password_hash TEXT NOT NULL,
+  avatar_color TEXT DEFAULT '',
+  avatar_path TEXT,
+  prefs TEXT NOT NULL DEFAULT '{}',
+  presence TEXT NOT NULL DEFAULT 'travail',
+  presence_note TEXT DEFAULT '',
+  presence_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clients (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  contact TEXT DEFAULT '', email TEXT DEFAULT '', phone TEXT DEFAULT '',
+  sector TEXT DEFAULT '', charte_url TEXT DEFAULT '', notes TEXT DEFAULT '',
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS briefs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_name TEXT NOT NULL,
+  client_id TEXT REFERENCES clients(id),
+  data TEXT NOT NULL DEFAULT '{}',
+  deadline TEXT,
+  priority TEXT NOT NULL DEFAULT 'normale',
+  status TEXT NOT NULL DEFAULT 'brouillon',
+  version INTEGER NOT NULL DEFAULT 1,
+  folder_name TEXT,
+  oral_requested_at TEXT, oral_requested_by TEXT, oral_ack_at TEXT,
+  started_at TEXT, delivered_at TEXT, validated_at TEXT, sent_at TEXT,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS brief_assignees (
+  brief_id INTEGER NOT NULL REFERENCES briefs(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (brief_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  brief_id INTEGER NOT NULL REFERENCES briefs(id) ON DELETE CASCADE,
+  folder TEXT NOT NULL CHECK (folder IN ('jpeg','montage','source')),
+  tag TEXT, name TEXT NOT NULL, path TEXT, url TEXT, size INTEGER DEFAULT 0,
+  version INTEGER DEFAULT 1,
+  uploaded_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL,
+  author_id TEXT REFERENCES users(id),
+  kind TEXT NOT NULL DEFAULT 'msg',
+  body TEXT NOT NULL DEFAULT '',
+  gif TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel, created_at);
+CREATE TABLE IF NOT EXISTS reactions (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS channel_reads (
+  user_id TEXT NOT NULL, channel TEXT NOT NULL, last_read_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, channel)
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  brief_id INTEGER,
+  kind TEXT NOT NULL, body TEXT NOT NULL, link TEXT,
+  read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS notif_user ON notifications(user_id, created_at);
+CREATE TABLE IF NOT EXISTS time_entries (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  brief_id INTEGER REFERENCES briefs(id) ON DELETE SET NULL,
+  activity TEXT NOT NULL DEFAULT '',
+  note TEXT DEFAULT '',
+  day TEXT NOT NULL,
+  started_at TEXT, ended_at TEXT,
+  minutes INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'manuel',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS time_user_day ON time_entries(user_id, day);
+CREATE TABLE IF NOT EXISTS leaves (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  start_date TEXT NOT NULL, end_date TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'conge', note TEXT DEFAULT '',
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL, description TEXT DEFAULT '',
+  data TEXT NOT NULL,
+  created_by TEXT REFERENCES users(id) ON DELETE CASCADE,
+  shared INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS gifs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL, path TEXT NOT NULL, mime TEXT NOT NULL,
+  uploaded_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT, brief_id INTEGER, action TEXT NOT NULL, detail TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+`);
+
+// Les briefs démarrent à 1001
+if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='briefs'").get()) {
+  db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('briefs', 1000)").run();
+}
+
+export const one = (sql, ...a) => db.prepare(sql).get(...a);
+export const all = (sql, ...a) => db.prepare(sql).all(...a);
+export const run = (sql, ...a) => db.prepare(sql).run(...a);
+export function tx(fn) {
+  db.exec('BEGIN');
+  try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+export const getSetting = (k, d = null) => one('SELECT value FROM settings WHERE key = ?', k)?.value ?? d;
+export const setSetting = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, String(v));
