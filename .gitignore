@@ -5,3 +5,4 @@ factorama.config.json
 .DS_Store
 ADRESSE-FACTORAMA.txt
 FACTORAMA (pour les postes du bureau).url
+*.log
