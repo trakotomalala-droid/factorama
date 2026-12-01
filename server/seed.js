@@ -10,6 +10,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // La démo vit toujours dans data-demo : jamais dans les vraies données ni sur le NAS.
 process.env.FACTORAMA_DATA = path.join(ROOT, 'data-demo');
 process.env.FACTORAMA_PROJETS = path.join(ROOT, 'data-demo', 'projets');
+// Port à part (8081) : la démo peut tourner pendant que le vrai FACTORAMA reste allumé sur 8080.
+process.env.PORT ??= '8081';
 const DATA = path.resolve(ROOT, process.env.FACTORAMA_DATA);
 if (!process.argv.includes('--keep')) fs.rmSync(DATA, { recursive: true, force: true });
 const fresh = !fs.existsSync(path.join(DATA, 'factorama.db'));

@@ -56,7 +56,7 @@ function ResetForm({ user, onClose }) {
 }
 
 export default function Accounts() {
-  const { me, data, run } = useApp();
+  const { me, data, run, toast } = useApp();
   const [form, setForm] = useState(null);
   const [hour, setHour] = useState(data.settings.report_hour || 17);
   const groups = [['admin', 'Direction'], ['commercial', 'Commerciaux'], ['crea', 'Créas']];
@@ -86,6 +86,19 @@ export default function Accounts() {
           </table></div>
         </div>
       ))}
+      {data.settings.urls && (
+        <div className="card card-pad stack">
+          <h2>Adresse à donner à l’équipe</h2>
+          <p className="small muted">Sur n’importe quel ordinateur du bureau, ouvrez cette adresse dans le navigateur puis ajoutez-la aux favoris.</p>
+          {[data.settings.urls.name, ...data.settings.urls.ips].map((u, i) => (
+            <div key={u} className="row" style={{ flexWrap: 'wrap' }}>
+              <code className="addr">{u}</code>
+              <Btn small kind="ghost" onClick={() => copyText(u).then(() => toast('Adresse copiée'))}><Icon name="copy" size={14} /> Copier</Btn>
+              {i === 1 && <span className="small faint">si le nom ne marche pas sur un poste</span>}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="card card-pad stack">
         <h2>Réglages</h2>
         <div className="row" style={{ flexWrap: 'wrap' }}>

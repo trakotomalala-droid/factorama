@@ -8,6 +8,6 @@ Application interne de **briefs créatifs** de l'agence Facto, hébergée sur le
 - **Équipe** : chat avec emoji, autocollants Brio et GIF locaux, statuts de présence, congés, chrono et **rapport de temps quotidien à 17 h** à copier dans Furious.
 - **Brio**, la mascotte animée, réagit aux événements.
 
-Installation : voir [docs/INSTALLATION.md](docs/INSTALLATION.md). Démo : `npm run demo`.
+**Installation au bureau : double-cliquez sur `INSTALLER-FACTORAMA` (Windows) ou `Pour Mac/INSTALLER-FACTORAMA.command`.** Guide pas à pas : [docs/INSTALLATION.md](docs/INSTALLATION.md). Démo : `Lancer-DEMO` (http://localhost:8081).
 
 Stack : Node.js 22 (http + SQLite intégrés, aucune dépendance serveur), React 19 + Vite. Licence MIT.

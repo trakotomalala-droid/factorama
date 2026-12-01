@@ -1,96 +1,140 @@
-# Installer FACTORAMA sur le serveur du bureau
+# Installer FACTORAMA au bureau (guide pas à pas)
 
-FACTORAMA tourne **uniquement sur le réseau de Facto**. Les comptes, les briefs, le chat, les temps et les fichiers
-restent sur l'ordinateur serveur du bureau. Rien ne passe par Internet.
+**Le principe.** Un seul ordinateur du bureau fait tourner FACTORAMA : c'est « le serveur ». Les comptes, briefs,
+messages, temps et fichiers restent dessus, rien ne part sur Internet. Tous les autres ouvrent simplement
+FACTORAMA **dans leur navigateur** (Chrome, Edge, Safari, Firefox), avec une adresse à mettre en favori.
+Rien à installer sur leurs ordinateurs.
 
-## 1. Ce qu'il faut
-
-- Un ordinateur toujours allumé au bureau (Windows, Mac ou Linux) : c'est « le serveur ».
-- **Node.js 22 LTS** (version 22.13 ou plus récente) : <https://nodejs.org> → bouton « LTS ». Installation par défaut.
-- Aucun autre logiciel, aucun abonnement.
-
-## 2. Installer
-
-1. Copiez le dossier `factorama` sur le serveur, par exemple dans `C:\FACTORAMA` (le zip contient déjà l'application construite).
-2. Double-cliquez sur **`Lancer-FACTORAMA.bat`** (Windows) ou lancez `./lancer-factorama.sh` (Mac / Linux).
-3. La fenêtre affiche les adresses, par exemple :
-
-   ```
-   FACTORAMA est lancé.
-   Sur ce poste :        http://localhost:8080
-   Sur le réseau Facto : http://192.168.1.20:8080
-   ```
-
-4. Sur chaque poste du bureau, ouvrez **l'adresse « réseau Facto »** dans Chrome, Edge ou Firefox (ajoutez-la aux favoris).
-
-> Windows peut demander d'autoriser Node.js dans le pare-feu : cochez **Réseaux privés** uniquement et validez.
-
-## 3. Premier lancement
-
-- La première personne qui ouvre FACTORAMA crée le compte du **directeur de création** (administrateur).
-- Il crée ensuite le compte de chacun dans **Comptes** : un mot de passe provisoire est affiché, à donner à la personne.
-  Elle choisit son propre mot de passe à sa première connexion. Personne ne peut créer de compte seul.
-
-## 4. Démonstration (présentation)
-
-Pour montrer FACTORAMA avec une agence fictive déjà remplie (briefs, chat, temps, absences) :
-
-```
-npm run demo
-```
-
-- Comptes : `mika@facto.demo` (DC), `hanta@facto.demo`, `fanja@facto.demo` (commerciales), `rivo@facto.demo`, `lalaina@facto.demo`, `andry@facto.demo` (créas). Mot de passe : **demo1234**.
-- La démo vit dans un dossier à part (`data-demo`) : vos vraies données ne sont jamais touchées.
-- Elle repart à neuf, datée du jour, à chaque lancement. Pour garder ce qui a été fait pendant la présentation : `npm run demo -- --keep`.
-- Arrêtez la démo (Ctrl+C) avant de lancer la vraie version : les deux utilisent le même port.
-
-## 5. Réglages (facultatif)
-
-Créez un fichier `factorama.config.json` à la racine du dossier :
-
-```json
-{
-  "port": 8080,
-  "projectsDir": "D:/Projets Facto",
-  "maxUploadMb": 4096
-}
-```
-
-- `projectsDir` : où sont créés les dossiers projet `AAAA-MM_CLIENT_Projet/JPEG, MONTAGE, SOURCE` (un disque ou un NAS du bureau).
-- `dataDir` : où sont la base et les sauvegardes (par défaut `data`).
-- `port` : à changer si 8080 est déjà pris.
-
-## 6. Démarrage automatique (Windows)
-
-`Win + R` → `shell:startup` → placez-y un raccourci vers `Lancer-FACTORAMA.bat`. FACTORAMA démarre avec la session.
-
-## 7. Sauvegardes
-
-- Chaque jour, FACTORAMA copie sa base dans `data/sauvegardes/` (30 jours gardés).
-- Les fichiers supprimés dans l'app ne sont jamais détruits : ils partent dans `data/corbeille/`.
-- Pour une vraie sécurité, copiez régulièrement les dossiers `data` et `projectsDir` sur un disque externe ou le NAS.
-
-## 8. Sécurité
-
-- Accessible seulement depuis le réseau du bureau. **N'ouvrez pas le port 8080 sur la box Internet.**
-- Mots de passe chiffrés (scrypt), sessions personnelles, verrouillage après 8 essais ratés, protection contre les requêtes forgées.
-- Aucune ressource externe chargée (polices, GIF, images : tout est local).
-
-## 9. Mettre à jour
-
-Arrêtez FACTORAMA (fermez la fenêtre), remplacez le dossier par la nouvelle version **en gardant `data` et `factorama.config.json`**, relancez.
-
-## 10. En cas de souci
-
-| Symptôme | Solution |
-| --- | --- |
-| « Node.js 22.13 ou plus récent » | Installez Node.js LTS depuis nodejs.org |
-| La page ne s'ouvre pas depuis un autre poste | Vérifiez le pare-feu (réseau privé autorisé) et l'adresse IP affichée |
-| « address already in use » | Une autre instance tourne déjà, ou changez `port` |
-| Mot de passe oublié | Le DC en donne un provisoire depuis **Comptes** |
-
-Vérification rapide : `npm run check`.
+Comptez 15 minutes. Aucune connaissance technique nécessaire : tout se fait en double-cliquant.
 
 ---
 
-Pour les développeurs : `npm install`, puis `npm start` (serveur) et `npm run dev` (interface avec rechargement), `npm run build` pour reconstruire `dist/`.
+## Étape 1. Choisir l'ordinateur serveur
+
+- Un ordinateur qui **reste allumé** pendant les heures de bureau (un PC fixe de préférence, branché au réseau par câble si possible).
+- Windows 10 ou 11 (ou un Mac, voir l'étape 8).
+- La session doit rester ouverte : vous pouvez verrouiller l'écran (touches `Windows + L`), mais ne vous déconnectez pas.
+- Inutile qu'il soit puissant : FACTORAMA est très léger.
+
+## Étape 2 (conseillé). Donner un nom simple à l'ordinateur
+
+Pour que l'adresse soit facile à retenir (`http://factorama:8080` plutôt qu'une suite de chiffres) :
+
+1. Menu Démarrer → **Paramètres** → **Système** → **Informations système** (tout en bas).
+2. Cliquez sur **Renommer ce PC**, tapez `factorama`, validez.
+3. Redémarrez l'ordinateur quand Windows le propose.
+
+## Étape 3. Copier FACTORAMA sur le serveur
+
+1. Copiez le fichier `factorama-v1.1.zip` sur le serveur (clé USB, e-mail…).
+2. **Clic droit sur le zip → Propriétés**. En bas, cochez **Débloquer** si la case existe, puis OK.
+   (Ça évite les messages d'avertissement de Windows à l'étape suivante.)
+3. Clic droit sur le zip → **Extraire tout…** → tapez `C:\` comme destination → **Extraire**.
+4. Renommez le dossier obtenu en `C:\FACTORAMA` (pas sur le Bureau, pas dans OneDrive).
+
+## Étape 4. Installer (un double-clic)
+
+1. Ouvrez `C:\FACTORAMA` et double-cliquez sur **`INSTALLER-FACTORAMA`**.
+2. Une fenêtre noire s'ouvre et fait tout toute seule, en 5 étapes :
+   1. installe **Node.js** (le moteur de FACTORAMA) s'il manque, en 1 à 2 minutes ;
+   2. vérifie que tout est en ordre ;
+   3. ouvre FACTORAMA **au réseau du bureau uniquement** et empêche la mise en veille sur secteur ;
+   4. règle le **démarrage automatique** (sans fenêtre) et crée un raccourci **FACTORAMA** sur le Bureau ;
+   5. démarre FACTORAMA et l'ouvre dans le navigateur.
+3. Windows demande une ou deux fois **« Voulez-vous autoriser cette application à apporter des modifications ? »** :
+   répondez **Oui** à chaque fois.
+4. À la fin, la fenêtre affiche **l'adresse à donner à l'équipe**, par exemple `http://factorama:8080`.
+   Elle est aussi écrite dans le fichier `C:\FACTORAMA\ADRESSE-FACTORAMA.txt`.
+
+> Si Windows affiche « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+
+## Étape 5. Créer le compte de Mika (directeur de création)
+
+1. Dans la page qui s'est ouverte, FACTORAMA demande de créer le **premier compte** : c'est celui de Mika, l'administrateur.
+2. Mika crée ensuite le compte de chaque personne dans **Comptes** → **Nouveau compte**.
+   Un mot de passe provisoire s'affiche (bouton **Copier**) : donnez-le à la personne, elle choisira le sien à sa première connexion.
+3. Toujours dans **Comptes**, la carte **« Adresse à donner à l'équipe »** rappelle l'adresse, avec un bouton **Copier**.
+
+## Étape 6. Sur chaque ordinateur du bureau
+
+1. Ouvrez le navigateur (Chrome, Edge, Safari ou Firefox).
+2. Tapez l'adresse **en entier**, avec `http://` au début, par exemple `http://factorama:8080`.
+3. Ajoutez-la aux favoris : `Ctrl + D` (Windows) ou `Cmd + D` (Mac). C'est tout.
+
+Plus rapide : copiez le raccourci `FACTORAMA (pour les postes du bureau)` du dossier `C:\FACTORAMA` sur le Bureau de chacun.
+
+> Si le nom ne marche pas sur un poste (souvent un Mac ou un téléphone), utilisez l'adresse en chiffres affichée juste
+> en dessous (par exemple `http://192.168.1.20:8080`). Pour qu'elle ne change jamais, demandez à la personne qui gère la
+> box Internet de « réserver l'adresse IP » du serveur : c'est un réglage de 2 minutes dans la box.
+
+## Étape 7. Au quotidien : rien à faire
+
+FACTORAMA démarre tout seul avec l'ordinateur serveur. Dans `C:\FACTORAMA`, quatre boutons si besoin :
+
+| Fichier | Quand l'utiliser |
+| --- | --- |
+| **Demarrer-FACTORAMA** | FACTORAMA ne répond plus, ou après l'avoir arrêté |
+| **Arreter-FACTORAMA** | Avant d'éteindre le serveur pour une maintenance (facultatif) |
+| **Mettre-a-jour-FACTORAMA** | Quand une nouvelle version est annoncée (voir étape 9) |
+| **Lancer-DEMO** | Pour présenter FACTORAMA avec une agence fictive déjà remplie |
+
+**La démo** s'ouvre sur `http://localhost:8081` (comptes `mika@facto.demo`, `hanta@facto.demo`, `rivo@facto.demo`…,
+mot de passe `demo1234`). Elle est complètement séparée des vraies données et peut tourner en même temps.
+Fermez sa fenêtre pour l'arrêter.
+
+## Étape 8. Si le serveur est un Mac
+
+Même principe, avec les fichiers du dossier **`Pour Mac`** :
+
+1. Décompressez le zip dans votre dossier personnel (par exemple `/Users/vous/FACTORAMA`).
+2. Dans `Pour Mac`, faites **clic droit → Ouvrir** sur `INSTALLER-FACTORAMA.command`, puis **Ouvrir** (la première fois seulement, macOS demande confirmation).
+3. Si Node.js manque, la page de téléchargement s'ouvre : prenez **« macOS Installer (.pkg) »**, installez-le, puis relancez l'installateur.
+4. Le Mac peut demander votre mot de passe (pour la mise en veille) et d'**autoriser les connexions entrantes** pour « node » : acceptez.
+5. L'adresse pour l'équipe ressemble à `http://nom-du-mac.local:8080`.
+
+## Étape 9. Les mises à jour
+
+Le programme de FACTORAMA est conservé sur GitHub. Quand une amélioration est prête :
+
+1. Double-cliquez sur **`Mettre-a-jour-FACTORAMA`** sur le serveur.
+2. Il télécharge la dernière version, **sauvegarde la base**, remplace le programme, puis redémarre. Une minute environ.
+
+Vos données (`data`, dossiers projet, réglages) ne sont **jamais** modifiées ni envoyées : la mise à jour ne fait que
+télécharger le programme. Une copie de la base est faite avant chaque mise à jour dans `data\sauvegardes`.
+
+## Étape 10. Sauvegardes
+
+- Chaque jour, FACTORAMA copie sa base dans `C:\FACTORAMA\data\sauvegardes` (30 jours gardés).
+- Les fichiers supprimés dans l'application partent dans `data\corbeille`, jamais détruits.
+- Pour être tranquille, copiez une fois par semaine le dossier `C:\FACTORAMA\data` sur un disque externe ou le NAS.
+
+## En cas de souci
+
+| Ce que vous voyez | Ce qu'il faut faire |
+| --- | --- |
+| « Le serveur FACTORAMA ne répond pas » sur un poste | Vérifiez que le serveur est allumé, puis double-cliquez sur **Demarrer-FACTORAMA** sur le serveur |
+| La page ne s'ouvre que sur le serveur, pas sur les autres postes | Relancez **INSTALLER-FACTORAMA** et répondez **Oui** aux autorisations. Essayez l'adresse en chiffres |
+| L'adresse avec le nom ne marche pas | Utilisez l'adresse en chiffres (dans `ADRESSE-FACTORAMA.txt` ou dans **Comptes**) |
+| Mot de passe oublié | Mika en donne un provisoire depuis **Comptes** (icône clé) |
+| Autre chose | Le journal est dans `C:\FACTORAMA\data\factorama.log` : envoyez-le, il dit ce qui s'est passé |
+
+## Sécurité, en bref
+
+- FACTORAMA n'est joignable **que depuis le réseau du bureau**. N'ouvrez jamais le port 8080 sur la box Internet.
+- Un compte par personne ; seul Mika crée les comptes. Mots de passe chiffrés, verrouillage après 8 essais ratés.
+- Aucune ressource externe : polices, images, GIF, tout est sur le serveur.
+
+## Réglages avancés (facultatif)
+
+Créez `C:\FACTORAMA\factorama.config.json` pour changer le port ou l'emplacement des dossiers projet (par exemple sur le NAS) :
+
+```json
+{ "port": 8080, "projectsDir": "D:/Projets Facto", "maxUploadMb": 4096 }
+```
+
+Puis **Arreter-FACTORAMA** et **Demarrer-FACTORAMA**. Si vous changez le port, relancez **INSTALLER-FACTORAMA** pour mettre à jour le pare-feu.
+
+---
+
+Pour les développeurs : `npm install`, `npm start` (serveur), `npm run dev` (interface avec rechargement), `npm run build`
+pour reconstruire `dist/` (le dossier `dist/` est versionné : le serveur du bureau n'a besoin que de Node.js).

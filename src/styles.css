@@ -692,3 +692,6 @@ body.compact .stat { padding: 12px 16px; }
 
 :root[data-theme='dark'] .nav button[aria-current='page'] { background: var(--ink); }
 :root[data-theme='dark'] .ch[aria-current='true'] { background: var(--ink); }
+
+/* Adresse du serveur (Comptes) */
+code.addr { font: 500 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft, rgba(233,71,63,.08)); padding: 6px 10px; border-radius: 8px; user-select: all; }

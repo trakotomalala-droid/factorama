@@ -76,6 +76,15 @@ function tooManyAttempts(key) {
 }
 
 /* ---------- Données envoyées à l'application ---------- */
+/** Adresses à donner à l'équipe pour ouvrir FACTORAMA depuis les autres postes. */
+export function officeUrls() {
+  const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  const bare = os.hostname().replace(/\.local$/i, '');
+  // Sur Mac, le nom du poste se joint avec « .local » ; sous Windows, le nom seul suffit.
+  const host = process.platform === 'darwin' ? `${bare}.local` : bare;
+  return { name: `http://${host.toLowerCase()}:${config.port}`, ips: ips.map((ip) => `http://${ip}:${config.port}`) };
+}
+
 function bootstrap(user) {
   const isAdmin = user.role === 'admin';
   const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
@@ -101,7 +110,7 @@ function bootstrap(user) {
     templates: all('SELECT * FROM templates WHERE shared = 1 OR created_by = ? ORDER BY name', user.id).map((t) => ({ ...t, data: safeJson(t.data, {}), shared: !!t.shared })),
     gifs: all('SELECT id, name, mime, uploaded_by, created_at FROM gifs ORDER BY created_at DESC'),
     activity: isAdmin ? all('SELECT * FROM activity WHERE created_at >= ? ORDER BY id DESC LIMIT 5000', since) : [],
-    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto') },
+    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), ...(isAdmin ? { urls: officeUrls() } : {}) },
     server_time: nowIso(),
   };
 }
@@ -570,15 +579,31 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 0; // gros fichiers : pas de coupure
+const PID_FILE = path.join(config.dataDir, 'factorama.pid');
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n  FACTORAMA (ou un autre logiciel) utilise déjà le port ${config.port}.`);
+    console.error(`  S'il tourne déjà, ouvrez simplement http://localhost:${config.port} dans le navigateur.\n`);
+  } else console.error('\n  Le serveur n\'a pas pu démarrer :', e.message, '\n');
+  process.exit(1);
+});
 server.listen(config.port, config.host, () => {
   fs.mkdirSync(config.projectsDir, { recursive: true });
-  const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
-  console.log('\n  FACTORAMA est lancé.');
+  try { fs.writeFileSync(PID_FILE, String(process.pid)); } catch { /* sans importance */ }
+  const urls = officeUrls();
+  console.log(`\n  FACTORAMA est lancé (${new Date().toLocaleString('fr-FR')}).`);
   console.log(`  Sur ce poste :        http://localhost:${config.port}`);
-  for (const ip of ips) console.log(`  Sur le réseau Facto : http://${ip}:${config.port}`);
+  console.log(`  Sur le réseau Facto : ${urls.name}`);
+  for (const ip of urls.ips) console.log(`                        ${ip}`);
   console.log(`  Données :             ${config.dataDir}`);
   console.log(`  Dossiers projet :     ${config.projectsDir}\n`);
 });
+// Un serveur de bureau ne doit pas s'éteindre pour une erreur imprévue : on la note et on continue.
+process.on('uncaughtException', (e) => console.error(new Date().toISOString(), 'Erreur imprévue :', e));
+process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 'Erreur imprévue :', e));
+const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* déjà parti */ } process.exit(0); };
+process.on('SIGINT', bye);
+process.on('SIGTERM', bye);
 setInterval(dailyReportTick, 30000);
 dailyReportTick();
 backupTick();

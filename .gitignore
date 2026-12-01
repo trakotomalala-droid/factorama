@@ -1,6 +1,7 @@
 node_modules
-dist
 data
 data-demo
 factorama.config.json
 .DS_Store
+ADRESSE-FACTORAMA.txt
+FACTORAMA (pour les postes du bureau).url
