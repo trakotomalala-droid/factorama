@@ -6,7 +6,7 @@ import { Avatar, Icon } from './ui.jsx';
 export function Brand() {
   return (
     <div className="brand">
-      <div className="brand-mark" aria-hidden="true"><span>F</span></div>
+      <div className="brand-mark"><img src="./facto-logo.png" alt="Facto" /></div>
       <div className="brand-name">FACTORAMA<small>Briefs · Facto</small></div>
     </div>
   );

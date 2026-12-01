@@ -95,7 +95,7 @@ export function DropZone({ label = 'Ajouter des fichiers', onFiles, small }) {
   );
 }
 export function Confetti() {
-  const colors = ['#EC8FA3', '#1C1A1D', '#F8C9D3', '#C24E6B', '#ffffff'];
+  const colors = ['#E9473F', '#1C1A1D', '#FFB3A9', '#C2362F', '#ffffff'];
   return (
     <div className="confetti" aria-hidden="true">
       {Array.from({ length: 46 }, (_, i) => (

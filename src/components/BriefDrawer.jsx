@@ -37,7 +37,7 @@ export default function BriefDrawer({ id, onClose }) {
   }, [onClose]);
   const msgCount = useRef(b?.messages.length);
   useEffect(() => {
-    if (b && b.messages.length > msgCount.current) threadEnd.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (b && b.messages.length > msgCount.current && b.messages.at(-1)?.author_id === me.id) threadEnd.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     msgCount.current = b?.messages.length;
   }, [b?.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -12,26 +12,26 @@ const NAME = 'Facto'; // nom provisoire
 function Face({ mood }) {
   const eye = (cx) => {
     switch (mood) {
-      case 'contente': return <path d={`M${cx - 7} 47 q7 -8 14 0`} stroke="#8FD3FF" strokeWidth="4" fill="none" strokeLinecap="round" />;
-      case 'wow': return <circle cx={cx} cy="45" r="6.5" fill="#8FD3FF" />;
-      case 'reflechit': return <rect x={cx - 7} y="43" width="14" height="4" rx="2" fill="#8FD3FF" />;
+      case 'contente': return <path d={`M${cx - 7} 47 q7 -8 14 0`} stroke="#FF7A6E" strokeWidth="4" fill="none" strokeLinecap="round" />;
+      case 'wow': return <circle cx={cx} cy="45" r="6.5" fill="#FF7A6E" />;
+      case 'reflechit': return <rect x={cx - 7} y="43" width="14" height="4" rx="2" fill="#FF7A6E" />;
       case 'clin': return cx < 50
-        ? <rect className="blink" x={cx - 4} y="37" width="8" height="15" rx="4" fill="#8FD3FF" />
-        : <path d={`M${cx - 7} 46 l7 -4 l7 4`} stroke="#8FD3FF" strokeWidth="4" fill="none" strokeLinecap="round" />;
-      default: return <rect className="blink" x={cx - 4} y="37" width="8" height="15" rx="4" fill="#8FD3FF" />;
+        ? <rect className="blink" x={cx - 4} y="37" width="8" height="15" rx="4" fill="#FF7A6E" />
+        : <path d={`M${cx - 7} 46 l7 -4 l7 4`} stroke="#FF7A6E" strokeWidth="4" fill="none" strokeLinecap="round" />;
+      default: return <rect className="blink" x={cx - 4} y="37" width="8" height="15" rx="4" fill="#FF7A6E" />;
     }
   };
   return (
     <svg width="76" height="76" viewBox="0 0 100 100" role="img" aria-label={`${NAME}, l'assistant`}>
-      <ellipse cx="50" cy="94" rx="26" ry="4" fill="rgba(120,40,70,.12)" />
-      <path d="M30 78 q20 -10 40 0 v12 q-20 6 -40 0z" fill="#fff" stroke="#EADDE1" />
-      <rect x="12" y="16" width="76" height="60" rx="26" fill="#fff" stroke="#EADDE1" />
+      <ellipse cx="50" cy="94" rx="26" ry="4" fill="rgba(140,50,40,.12)" />
+      <path d="M30 78 q20 -10 40 0 v12 q-20 6 -40 0z" fill="#fff" stroke="#EBDDDA" />
+      <rect x="12" y="16" width="76" height="60" rx="26" fill="#fff" stroke="#EBDDDA" />
       <rect x="20" y="24" width="60" height="44" rx="18" fill="#1C1A1D" />
       {eye(38)}{eye(62)}
-      {mood === 'contente' && <><circle cx="29" cy="56" r="4" fill="#EC8FA3" opacity=".7" /><circle cx="71" cy="56" r="4" fill="#EC8FA3" opacity=".7" /></>}
-      {mood === 'reflechit' && <text x="72" y="36" fontSize="11" fill="#8FD3FF" fontFamily="Poppins, sans-serif" fontWeight="600">?</text>}
-      <circle cx="50" cy="10" r="4" fill="#EC8FA3" />
-      <path d="M50 14 v3" stroke="#EADDE1" strokeWidth="3" />
+      {mood === 'contente' && <><circle cx="29" cy="56" r="4" fill="#E9473F" opacity=".7" /><circle cx="71" cy="56" r="4" fill="#E9473F" opacity=".7" /></>}
+      {mood === 'reflechit' && <text x="72" y="36" fontSize="11" fill="#FF7A6E" fontFamily="Poppins, sans-serif" fontWeight="600">?</text>}
+      <circle cx="50" cy="10" r="4" fill="#E9473F" />
+      <path d="M50 14 v3" stroke="#EBDDDA" strokeWidth="3" />
     </svg>
   );
 }
