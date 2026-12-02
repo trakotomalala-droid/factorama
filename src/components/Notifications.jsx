@@ -5,7 +5,19 @@ import { fmtDateTime } from '../lib/utils.js';
 import { Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
 
-const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'edit', message: 'chat', dm: 'chat', mention: 'chat', started: 'board', updated: 'edit', report: 'clock', leave: 'calendar', admin: 'settings', santa: 'gift', birthday: 'cake', badge: 'medal', task: 'check', task_done: 'check', finished: 'finish', pong: 'play' };
+export const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'edit', message: 'chat', dm: 'chat', mention: 'chat', started: 'board', updated: 'edit', report: 'clock', leave: 'calendar', admin: 'settings', santa: 'gift', birthday: 'cake', badge: 'medal', task: 'check', task_done: 'check', finished: 'finish', pong: 'play' };
+
+/** Un clic sur une notification : on la marque lue et on va directement au bon écran. */
+export function openNotif(n, { data, go, open, reload }) {
+  if (!n.read) api.markNotifsRead([n.id]).then(reload).catch(() => {});
+  if (n.link === 'time') go('time', { tab: 'rapport' });
+  else if (n.link === 'team') go('team');
+  else if (n.link === 'home') go('home');
+  else if (n.link?.startsWith('pong:')) play({ mode: 'join', id: n.link.slice(5) });
+  else if (n.link === 'chat') go('chat', { channel: 'general' });
+  else if (n.link && (n.link.startsWith('dm:') || ['general', 'crea', 'commerciaux'].includes(n.link))) go('chat', { channel: n.link });
+  else if (n.brief_id && data.briefs.some((b) => b.id === n.brief_id)) open(n.brief_id);
+}
 
 export default function Notifications({ onClose }) {
   const { data, open, go, reload } = useApp();
@@ -18,17 +30,7 @@ export default function Notifications({ onClose }) {
   }, [onClose]);
 
   const markAll = async () => { await api.markAllNotifsRead(); reload(); };
-  const click = async (n) => {
-    if (!n.read) api.markNotifsRead([n.id]).then(reload).catch(() => {});
-    if (n.link === 'time') go('time', { tab: 'rapport' });
-    else if (n.link === 'team') go('team');
-    else if (n.link === 'home') go('home');
-    else if (n.link?.startsWith('pong:')) play({ mode: 'join', id: n.link.slice(5) });
-    else if (n.link === 'chat') go('chat', { channel: 'general' });
-    else if (n.link && (n.link.startsWith('dm:') || ['general', 'crea', 'commerciaux'].includes(n.link))) go('chat', { channel: n.link });
-    else if (n.brief_id && data.briefs.some((b) => b.id === n.brief_id)) open(n.brief_id);
-    onClose();
-  };
+  const click = (n) => { openNotif(n, { data, go, open, reload }); onClose(); };
 
   return (
     <>

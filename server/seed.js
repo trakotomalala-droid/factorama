@@ -242,7 +242,8 @@ if (fresh) {
     JSON.stringify(D({ types: ['print', 'digital', 'radio'], objectifs: ['Promotion / soldes'], langues: ['Malagasy'], ton: ['Dynamique'], canaux: ['Affichage urbain', 'Radio', 'Facebook'], deliverables: [del('print', 'Affiche 40×60', '400×600 mm', 2), del('digital', 'Post carré', '1080×1080 px', 4), del('radio', 'Spot 30 s', 'audio')], details: { print: { impression: 'Quadri (CMJN)' }, radio: { duree: '30 s' } } })), U.fanja);
 
   setSetting('agency', 'Facto');
-  setSetting('feed_checked_at', ''); setSetting('feed_error', '');
+  // L'actu Creapills est active dès la démo : lecture au démarrage puis toutes les heures.
+  setSetting('feed_on', '1'); setSetting('feed_url', 'https://creapills.com/feed/'); setSetting('feed_checked_at', ''); setSetting('feed_error', ''); setSetting('feed_ok_at', '');
   setSetting('last_daily_report', localDay(now)); // pas de rafale de notifications au démarrage de la démo
   setSetting('last_birthday_day', ''); // l'anniversaire du jour est annoncé dès le lancement
   console.log('\n  Démo FACTORAMA créée. Comptes (mot de passe : demo1234) :');

@@ -1,18 +1,21 @@
 // Pong : contre Brio, ou contre un collègue du bureau (en direct, tout reste sur le serveur local).
+// Il se joue dans l'écran en losange du visage de Brio : le terrain carré est tourné de 45°,
+// votre raquette (rouge) est toujours sur le bord en bas à gauche, celle d'en face en haut à droite.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ding } from '../lib/browser.js';
 import { Avatar, Btn, Icon } from './ui.jsx';
+import { BrioHead, SCREEN_TILT } from './BrioFace.jsx';
 
-const W = 800, H = 480, PW = 12, PH = 90, BALL = 12, WIN = 5, MARGIN = 26;
+const W = 480, H = 480, PW = 12, PH = 92, BALL = 14, WIN = 5, MARGIN = 30, EDGE = 34; // EDGE : coins arrondis de l'écran
 const first = (n) => (n || '').split(' ')[0];
 /** Lance Pong depuis n'importe où : play({ mode: 'solo' }) ou play({ mode: 'invite', to }) ou play({ mode: 'join', id }). */
 export const play = (detail) => window.dispatchEvent(new CustomEvent('factorama:play', { detail }));
 
 function freshBall(dir = Math.random() < 0.5 ? -1 : 1) {
   const a = (Math.random() * 0.8 - 0.4);
-  return { x: W / 2, y: H / 2, vx: Math.cos(a) * 360 * dir, vy: Math.sin(a) * 360, wait: 0.8 };
+  return { x: W / 2, y: H / 2, vx: Math.cos(a) * 280 * dir, vy: Math.sin(a) * 280, wait: 0.9 };
 }
 
 function Game({ mode, gameId, opponent, onClose }) {
@@ -26,6 +29,10 @@ function Game({ mode, gameId, opponent, onClose }) {
   const [score, setScore] = useState([0, 0]);
   const [msg, setMsg] = useState('');
   const mine = mode === 'guest' ? 'pr' : 'pl';
+  // Rotation du terrain : ma raquette toujours en bas à gauche (dans l'écran déjà tourné de SCREEN_TILT).
+  const spin = mode === 'guest' ? 90 : -90;
+  const turn = ((SCREEN_TILT + spin) * Math.PI) / 180;
+  const sign = mode === 'guest' ? -1 : 1; // sens des flèches le long de mon bord
   const leftName = mode === 'guest' ? first(opponent?.full_name) : 'Vous';
   const rightName = mode === 'solo' ? 'Brio' : mode === 'guest' ? 'Vous' : first(opponent?.full_name);
 
@@ -70,15 +77,19 @@ function Game({ mode, gameId, opponent, onClose }) {
   // Clavier et souris
   useEffect(() => {
     const st = s.current;
-    const kd = (e) => { if (['ArrowUp', 'ArrowDown', 'w', 's', 'z'].includes(e.key)) { st.keys[e.key] = true; e.preventDefault(); } if (e.key === 'Escape') onClose(); };
+    const kd = (e) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 's', 'z', 'q', 'a', 'd'].includes(e.key)) { st.keys[e.key] = true; e.preventDefault(); } };
     const ku = (e) => { st.keys[e.key] = false; };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
   }, [onClose]);
+  const lo = PH / 2 + EDGE, hi = H - PH / 2 - EDGE;
   const pointer = (e) => {
-    const r = canvas.current.getBoundingClientRect();
-    const y = ((e.touches ? e.touches[0].clientY : e.clientY) - r.top) * (H / r.height);
-    s.current.target = Math.max(PH / 2, Math.min(H - PH / 2, y));
+    // Le terrain est tourné : on ramène la position du doigt ou de la souris dans le repère du terrain.
+    const el = canvas.current; const r = el.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    const dx = p.clientX - (r.left + r.width / 2); const dy = p.clientY - (r.top + r.height / 2);
+    const ly = -dx * Math.sin(turn) + dy * Math.cos(turn);
+    s.current.target = Math.max(lo, Math.min(hi, (ly / el.offsetHeight + 0.5) * H));
     s.current.keys = {};
   };
 
@@ -91,8 +102,8 @@ function Game({ mode, gameId, opponent, onClose }) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       // Ma raquette
       const k = st.keys;
-      if (k.ArrowUp || k.w || k.z) st.target = Math.max(PH / 2, st[mine] - 520 * dt);
-      if (k.ArrowDown || k.s) st.target = Math.min(H - PH / 2, st[mine] + 520 * dt);
+      const fwd = k.ArrowDown || k.ArrowRight || k.s || k.d; const bwd = k.ArrowUp || k.ArrowLeft || k.w || k.z || k.q || k.a;
+      if (fwd || bwd) st.target = Math.max(lo, Math.min(hi, st[mine] + (fwd ? 1 : -1) * sign * 460 * dt));
       st[mine] += (st.target - st[mine]) * Math.min(1, dt * 18);
       let snd = null;
       const running = phase === 'play' && !st.over;
@@ -100,8 +111,8 @@ function Game({ mode, gameId, opponent, onClose }) {
         const b = st.ball;
         // Raquette d'en face : Brio, ou le collègue
         if (mode === 'solo') {
-          const aim = b.vx > 0 ? b.y + Math.sin(now / 300) * 18 : H / 2;
-          const speed = 300 + Math.min(st.sl, 4) * 25;
+          const aim = Math.max(lo, Math.min(hi, b.vx > 0 ? b.y + Math.sin(now / 300) * 20 : H / 2));
+          const speed = 230 + Math.min(st.sl, 4) * 22;
           st.pr += Math.max(-speed * dt, Math.min(speed * dt, aim - st.pr));
         } else st.pr += (st.remote - st.pr) * Math.min(1, dt * 20);
         if (b.wait > 0) b.wait -= dt;
@@ -112,7 +123,7 @@ function Game({ mode, gameId, opponent, onClose }) {
           const hit = (py, side) => {
             const off = (b.y - py) / (PH / 2);
             if (Math.abs(off) > 1.15) return false;
-            const sp = Math.min(900, Math.hypot(b.vx, b.vy) * 1.06);
+            const sp = Math.min(640, Math.hypot(b.vx, b.vy) * 1.06);
             const ang = off * 0.95;
             b.vx = Math.cos(ang) * sp * side; b.vy = Math.sin(ang) * sp;
             snd = 'pong'; return true;
@@ -143,17 +154,16 @@ function Game({ mode, gameId, opponent, onClose }) {
         if (key !== lastSent || mode === 'host') { api.pongState(gameId, payload).catch(() => {}); lastSent = key; sent = now; }
       }
       // Dessin
-      ctx.fillStyle = '#1C1A1D'; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.setLineDash([10, 14]); ctx.lineWidth = 3;
+      ctx.clearRect(0, 0, W, H); // le fond, c'est l'écran noir de Brio
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.setLineDash([10, 14]); ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = '600 64px Poppins, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.14)';
-      ctx.fillText(String(st.sl), W / 2 - 80, 84); ctx.fillText(String(st.sr), W / 2 + 80, 84);
       const paddle = (x, y, c) => { ctx.fillStyle = c; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y - PH / 2, PW, PH, 6); else ctx.rect(x, y - PH / 2, PW, PH); ctx.fill(); };
       paddle(MARGIN, st.pl, mine === 'pl' ? '#E9473F' : '#F4EFEE');
       paddle(W - MARGIN - PW, st.pr, mine === 'pr' ? '#E9473F' : '#F4EFEE');
       if (phase !== 'waiting') {
-        ctx.fillStyle = '#fff'; ctx.save(); ctx.translate(st.ball.x, st.ball.y); ctx.rotate(Math.PI / 4);
-        ctx.fillRect(-BALL / 2, -BALL / 2, BALL, BALL); ctx.restore(); // la balle est un petit losange, comme le logo Facto
+        // La balle : un carré dans le terrain tourné, donc un petit losange à l'écran, comme le logo Facto.
+        ctx.fillStyle = '#fff'; ctx.shadowColor = '#9FDDFF'; ctx.shadowBlur = 14;
+        ctx.fillRect(st.ball.x - BALL / 2, st.ball.y - BALL / 2, BALL, BALL); ctx.shadowBlur = 0;
       }
       raf = requestAnimationFrame(step);
     };
@@ -167,35 +177,44 @@ function Game({ mode, gameId, opponent, onClose }) {
     if (mode === 'host') api.pongState(gameId, { reset: 1, sl: 0, sr: 0 }).catch(() => {});
   };
 
+  const you = mode === 'guest' ? score[1] : score[0];
+  const them = mode === 'guest' ? score[0] : score[1];
+  const themName = mode === 'solo' ? 'Brio' : first(opponent?.full_name);
+  const won = /gagné|battu/.test(msg);
+  const text = phase === 'waiting' ? <span className="brio-dsmall">En attente de {first(opponent?.full_name)}…</span>
+    : phase === 'count' ? <b className="brio-dcount" key={count}>{count || 'Go !'}</b>
+      : phase === 'end' ? <span className="brio-dsmall">{won ? '🏆' : /quitté|ne peut pas/.test(msg) ? '👋' : '🤖'}</span> : null;
   return (
-    <div className="pong-wrap" role="dialog" aria-label="Pong">
-      <div className="pong-card">
-        <div className="pong-head">
-          <span className="row" style={{ gap: 8 }}>{mode === 'guest' ? <Avatar person={opponent} small /> : <Avatar person={me} small />}<b>{leftName}</b></span>
-          <span className="pong-score num">{score[0]} <i>·</i> {score[1]}</span>
-          <span className="row" style={{ gap: 8 }}><b>{rightName}</b>{mode === 'solo' ? <img src="./brio/brio-accueil.svg" alt="" width="34" height="31" /> : mode === 'guest' ? <Avatar person={me} small /> : <Avatar person={opponent} small />}</span>
-        </div>
-        <div className="pong-stage">
-          <canvas ref={canvas} width={W} height={H} onMouseMove={pointer} onTouchMove={(e) => { e.preventDefault(); pointer(e); }} onTouchStart={pointer} aria-label="Terrain de Pong" />
-          {phase === 'waiting' && <div className="pong-over"><img src="./brio/brio-attente.svg" alt="" width="120" height="110" /><b>En attente de {first(opponent?.full_name)}…</b><span className="small">Une invitation lui a été envoyée.</span></div>}
-          {phase === 'count' && <div className="pong-over count" key={count}><b>{count || 'Go !'}</b></div>}
-          {phase === 'end' && (
-            <div className="pong-over">
-              <img src={`./brio/brio-${/gagné|battu/.test(msg) ? 'succes' : 'erreur'}.svg`} alt="" width="130" height="118" />
-              <b>{msg}</b>
-              <span className="row" style={{ gap: 8 }}>
-                {(mode === 'solo' || (mode === 'host' && !/quitté|ne peut pas/.test(msg))) && <Btn kind="pink" onClick={again}>Rejouer</Btn>}
-                <Btn onClick={onClose}>Fermer</Btn>
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="spread small muted pong-foot">
-          <span>Souris, doigt ou flèches ↑ ↓ pour bouger votre raquette (en rouge). Premier à {WIN} points.</span>
-          <button type="button" className="btn ghost sm" onClick={onClose}><Icon name="x" size={14} /> Quitter (Échap)</button>
-        </div>
-      </div>
-    </div>
+    <BrioHead
+      label="Pong dans le visage de Brio"
+      onClose={onClose}
+      eyes={phase === 'waiting' ? 'round' : null}
+      text={text}
+      textLow={phase === 'waiting'}
+      caption={(
+        <>
+          <div className="pong-board">
+            <span className="row" style={{ gap: 8 }}><Avatar person={me} small /><b>Vous</b><i className="pong-me" aria-hidden="true" /></span>
+            <span className="pong-score num" aria-label={`Score : vous ${you}, ${themName} ${them}`}>{you} <i>·</i> {them}</span>
+            <span className="row" style={{ gap: 8 }}><b>{themName}</b>{mode === 'solo' ? <img src="./brio/brio-accueil.svg" alt="" width="34" height="31" /> : <Avatar person={opponent} small />}</span>
+          </div>
+          {phase === 'end' && <p className="brio-cap-hello">{msg}</p>}
+          {phase === 'waiting' && <p className="small muted">Une invitation a été envoyée à {first(opponent?.full_name)}.</p>}
+          {phase !== 'end' && phase !== 'waiting' && <p className="small muted">Votre raquette est la rouge, en bas à gauche. Souris, doigt ou flèches. Premier à {WIN} points.</p>}
+          <span className="row" style={{ gap: 8, justifyContent: 'center' }}>
+            {phase === 'end' && (mode === 'solo' || (mode === 'host' && !/quitté|ne peut pas/.test(msg))) && <Btn kind="pink" onClick={again}>Rejouer</Btn>}
+            <button type="button" className="btn sm" onClick={onClose}><Icon name="x" size={14} /> {phase === 'end' ? 'Fermer' : 'Quitter (Échap)'}</button>
+          </span>
+        </>
+      )}
+    >
+      <canvas
+        ref={canvas} width={W} height={H} className="brio-pong" tabIndex={0}
+        style={{ transform: `rotate(${spin}deg)` }}
+        onMouseMove={pointer} onTouchMove={(e) => { e.preventDefault(); pointer(e); }} onTouchStart={pointer}
+        aria-label="Terrain de Pong, dans le visage de Brio"
+      />
+    </BrioHead>
   );
 }
 

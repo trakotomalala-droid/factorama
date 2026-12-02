@@ -6,7 +6,7 @@ import { uid } from './store.js';
 import { saveImage, dropImage } from './social.js';
 
 export const DEFAULT_FEED = 'https://creapills.com/feed/';
-const UA = 'FACTORAMA/1.5 (lecteur RSS)'; // en-tete HTTP : caracteres simples uniquement
+const UA = 'FACTORAMA/1.6 (lecteur RSS)'; // en-tete HTTP : caracteres simples uniquement
 const KEEP = 30; // articles gardés en mémoire
 const PER_RUN = 8; // nouveaux articles au maximum par lecture
 const MAX_AGE = 30 * 864e5;
@@ -147,6 +147,8 @@ export async function feedTick({ force = false } = {}) {
     for (const old of all('SELECT id, image_path FROM posts WHERE guid IS NOT NULL AND pinned = 0 ORDER BY created_at DESC LIMIT -1 OFFSET ?', KEEP)) {
       dropImage(old.image_path); run('DELETE FROM posts WHERE id = ?', old.id);
     }
+    // Démo : dès que le vrai flux répond, les exemples de démonstration laissent la place aux vrais articles.
+    if (items.length) for (const d of all("SELECT id, image_path FROM posts WHERE guid LIKE 'demo-%'")) { dropImage(d.image_path); run('DELETE FROM posts WHERE id = ?', d.id); }
     setSetting('feed_ok_at', new Date().toISOString()); setSetting('feed_error', '');
     return { added: fresh.length };
   } catch (e) {

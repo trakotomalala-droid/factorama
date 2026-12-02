@@ -523,7 +523,9 @@ route('POST', '/api/messages/:id/react', async (req, res, { user, params }) => {
 });
 route('POST', '/api/channels/read', async (req, res, { user }) => {
   const b = await readJson(req);
-  run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, String(b.channel), nowIso());
+  // Lu jusqu'au dernier message du canal (même si une horloge de poste est en avance).
+  const lastMsg = one('SELECT MAX(created_at) AS t FROM messages WHERE channel = ?', String(b.channel))?.t || '';
+  run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, String(b.channel), lastMsg > nowIso() ? lastMsg : nowIso());
   return { ok: true, silent: true };
 });
 

@@ -3,7 +3,7 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { TIMELINE } from '../lib/activity.js';
 import { copyText, download } from '../lib/browser.js';
-import { BRIEF_KINDS, CAMPAIGN_MEDIA, ORAL_PLACES, STATUS, STATUS_ORDER, STRATEGY_FIELDS, TASK_ORIGIN, TYPES } from '../lib/constants.js';
+import { BRIEF_KINDS, CAMPAIGN_MEDIA, ORAL_PLACES, STATUS, STATUS_ORDER, STRATEGY_FIELDS, TASK_ORIGIN, TYPES, speedLabel } from '../lib/constants.js';
 import { downloadProjectReport } from '../lib/report.js';
 import { briefAsText, canTakeBriefs, dossierLabel, fmtDateTime, fmtMinutes, fmtOral, isDone, todayISO } from '../lib/utils.js';
 import FolderTree, { FileLink, isImage } from './FolderTree.jsx';
@@ -342,7 +342,7 @@ export default function BriefDrawer({ id, onClose }) {
           {tab === 'brief' && <>
             {(b.kind === 'speed' || b.speed?.description) && (
               <div className="essential speed-box">
-                <div><div className="k">{b.speed?.nature || 'Demande'}</div><div className="v pre">{b.speed?.description || '—'}</div></div>
+                <div><div className="k">{speedLabel(b.speed) || 'Demande'}</div><div className="v pre">{b.speed?.description || '—'}</div></div>
                 {b.speed?.format && <div><div className="k">Format</div><div className="v">{b.speed.format}</div></div>}
                 {b.refs && <div><div className="k">Fichier existant</div><div className="v pre">{b.refs}</div></div>}
               </div>

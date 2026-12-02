@@ -5,7 +5,7 @@ import { uploadAll } from '../components/FolderTree.jsx';
 import { CreaPick, PlanningCalendar } from '../components/Planning.jsx';
 import {
   BRIEF_KINDS, BUILTIN_TEMPLATES, CAMPAIGN_MEDIA, CANAUX, CHECKLIST, CIBLES, CTAS, CUSTOM_SECTIONS, FORMATS, LANGUES, OBJECTIFS, ORAL_PLACES,
-  SPEED_NATURES, STRATEGY_FIELDS, TONS, TYPES,
+  SPEED_GROUPS, speedLabel, speedNatures, STRATEGY_FIELDS, TONS, TYPES,
 } from '../lib/constants.js';
 import { briefChecks, canTakeBriefs, fmtDate, fmtOral, kindSections, localISO, todayISO } from '../lib/utils.js';
 import { Btn, Chips, DropZone, Field, Icon, TYPE_ICON } from '../components/ui.jsx';
@@ -358,7 +358,20 @@ export default function NewBrief({ seed, tick }) {
     speed: (
       <div key="speed" className="stack" style={{ gap: 14 }}>
         <div className="panel-head"><h2>La demande</h2><p>L’essentiel, en deux clics et une phrase.</p></div>
-        <Field label="C’est pour…" required full><Chips single options={SPEED_NATURES} value={d.speed?.nature || ''} onChange={(v) => setIn('speed', 'nature', v)} /></Field>
+        <Field label="C’est pour…" required full hint="Plusieurs choix possibles.">
+          <div className="speed-groups">
+            {SPEED_GROUPS.map(([g, opts]) => (
+              <div key={g} className="speed-group"><span className="eyebrow">{g}</span><Chips options={opts} value={speedNatures(d.speed)} onChange={(v) => setIn('speed', 'nature', v)} /></div>
+            ))}
+            <div className="speed-group"><span className="eyebrow">Autre chose</span>
+              <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Chips options={['Autre']} value={speedNatures(d.speed)} onChange={(v) => setIn('speed', 'nature', v)} />
+                {speedNatures(d.speed).includes('Autre') && <input className="input sm" style={{ flex: '1 1 220px' }} aria-label="Précisez la demande" placeholder="Précisez : ex. fond d’écran pour la caisse" value={d.speed?.autre || ''} onChange={(e) => setIn('speed', 'autre', e.target.value)} autoFocus />}
+              </span>
+            </div>
+          </div>
+          {speedNatures(d.speed).length > 0 && <p className="small muted" style={{ marginTop: 6 }}>Choisi : {speedLabel(d.speed)}</p>}
+        </Field>
         <div className="fields">
           <Field label="Ce qu’il faut faire" required full htmlFor="sp-desc"><textarea id="sp-desc" className="input" value={d.speed?.description || ''} onChange={(e) => setIn('speed', 'description', e.target.value)} placeholder="Ex. Remplacer le prix 12 000 Ar par 9 900 Ar sur l’affiche A3 et la story, garder le reste" /></Field>
           <Field label="Format / dimensions" htmlFor="sp-fmt"><input id="sp-fmt" className="input" value={d.speed?.format || ''} onChange={(e) => setIn('speed', 'format', e.target.value)} placeholder="Ex. A3 + story 1080×1920" /></Field>
@@ -511,7 +524,7 @@ export default function NewBrief({ seed, tick }) {
           <dt>Brief</dt><dd>{kindLabel}{d.dossier_ref ? ` · dossier ${d.dossier_ref}` : ''}</dd>
           <dt>Projet</dt><dd>{d.project_name || '—'}</dd>
           <dt>Client</dt><dd>{client?.name || '—'}</dd>
-          {d.kind === 'speed' ? <><dt>Demande</dt><dd>{[d.speed?.nature, d.speed?.description].filter(Boolean).join(' : ') || '—'}</dd></>
+          {d.kind === 'speed' ? <><dt>Demande</dt><dd>{[speedLabel(d.speed), d.speed?.description].filter(Boolean).join(' : ') || '—'}</dd></>
             : d.kind === 'campagne' ? <><dt>Pièces</dt><dd>{(d.pieces || []).filter((p) => p.title).map((p) => p.title).join(', ') || '—'}</dd></>
               : <><dt>Livrables</dt><dd>{d.deliverables.map((x) => `${x.qty}× ${x.format}`).join(', ') || '—'}</dd></>}
           {d.message && <><dt>Message clé</dt><dd>{d.message}</dd></>}

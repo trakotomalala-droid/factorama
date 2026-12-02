@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ding } from '../lib/browser.js';
-import { totalUnread, unreadCounts } from '../lib/chat.js';
+import { channelLabel, totalUnread, unreadCounts } from '../lib/chat.js';
+import { ICON, openNotif } from './Notifications.jsx';
 import { Avatar, Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
+import { BrioHead, DiamondGrid } from './BrioFace.jsx';
 
 /*
  * Brio, la mascotte de FACTORAMA (version 4 validée).
@@ -32,71 +34,118 @@ const TIPS = {
   accounts: ['Créez un compte par personne avec un mot de passe provisoire : il devra le changer à la première connexion.'],
 };
 
-const IDLE = ['idle-wave', 'idle-jump', 'idle-spin', 'idle-look', 'idle-wiggle', 'idle-wave'];
-const first = (n) => (n || '').split(' ')[0];
-
-/** Le grand écran de Brio (clic droit sur lui) : raccourcis, Pong, réglages. */
-function BrioScreen({ onClose, tips, unread, chatUnread }) {
-  const { me, data, go, toggleNotifs, prefs, run } = useApp();
-  const [panel, setPanel] = useState(null); // null | 'duel' | 'tip'
-  const [online, setOnline] = useState([]);
-  const [tip] = useState(() => tips[Math.floor(Math.random() * tips.length)]);
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  useEffect(() => { if (panel === 'duel') api.pongOnline().then((r) => setOnline(r.ids)).catch(() => setOnline([])); }, [panel]);
-  const act = (fn) => () => { onClose(); fn(); };
-  const colleagues = data.users.filter((u) => u.active && u.id !== me.id).sort((a, b) => online.includes(b.id) - online.includes(a.id));
-  const tiles = [
-    ['bell', 'Notifications', unread ? `${unread} non lue${unread > 1 ? 's' : ''}` : 'Rien de neuf', act(toggleNotifs), unread > 0],
-    ['chat', 'Messages', chatUnread ? `${chatUnread} non lu${chatUnread > 1 ? 's' : ''}` : 'Discuter avec l’équipe', act(() => go('chat')), chatUnread > 0],
-    me.role === 'crea' ? ['board', 'Mon tableau', 'Mes briefs et mon planning', act(() => go('board'))] : ['plus', 'Nouveau brief', 'Speed, tactique, campagne…', act(() => go('new'))],
-    ['spark', 'À la une', 'Actus, pub du jour, badges', act(() => go('home'))],
-    ['play', 'Pong contre Brio', 'Premier à 5 points', act(() => play({ mode: 'solo' }))],
-    ['team', 'Défier un collègue', 'Pong en direct, au bureau', () => setPanel('duel')],
-    ['star', 'Une astuce', 'Brio en a plein', () => setPanel('tip')],
-    [prefs.sounds !== false ? 'bell' : 'x', prefs.sounds !== false ? 'Couper les sons' : 'Remettre les sons', 'Notifications, messages, Brio', () => run(() => api.updateMe({ prefs: { sounds: prefs.sounds === false } }), prefs.sounds === false ? 'Sons activés' : 'Sons coupés')],
-  ];
+/** La bulle des nouveautés : les 6 dernières, et un clic mène directement au bon écran. */
+function NewsBubble({ counts, onClose }) {
+  const { me, data, people, go, open, reload, toggleNotifs } = useApp();
+  const chats = Object.entries(counts).map(([ch, n]) => {
+    const last = data.messages.filter((m) => m.channel === ch && m.author_id !== me.id && m.kind !== 'system').reduce((a, m) => (!a || m.created_at > a.created_at ? m : a), null);
+    const who = first(people(last?.author_id)?.full_name);
+    return {
+      id: `chat-${ch}`, at: last?.created_at || '', icon: 'chat', hot: true,
+      title: `${n > 1 ? `${n} nouveaux messages` : 'Nouveau message'} · ${channelLabel(ch, people, me.id)}`,
+      text: last ? `${who ? `${who} : ` : ''}${last.gif ? 'un GIF' : last.body}` : '',
+      go: () => go('chat', { channel: ch }),
+    };
+  });
+  const notifs = data.notifications.filter((n) => !n.read).map((n) => ({
+    id: n.id, at: n.created_at, icon: ICON[n.kind] || 'bell', hot: n.kind === 'oral', title: n.body, text: '', go: () => openNotif(n, { data, go, open, reload }),
+  }));
+  const all = [...chats, ...notifs].sort((a, b) => (a.at < b.at ? 1 : -1));
+  const list = all.slice(0, 6);
   return (
-    <div className="brio-screen" role="dialog" aria-label="Le grand écran de Brio" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
-      <div className="brio-screen-card" onClick={(e) => e.stopPropagation()}>
-        <img className="brio-screen-head" src={`./brio/brio-${panel === 'duel' ? 'succes' : 'accueil'}.svg`} alt="Brio" width="230" height="210" />
-        <h2>{panel === 'duel' ? 'Qui veut perdre au Pong ?' : panel === 'tip' ? 'L’astuce de Brio' : `Salut ${first(me.full_name)} ! On fait quoi ?`}</h2>
-        {!panel && (
-          <div className="brio-tiles">
-            {tiles.map(([ic, l, sub, fn, hot]) => (
-              <button key={l} type="button" className={`brio-tile ${hot ? 'hot' : ''}`} onClick={fn}>
-                <span className="ic"><Icon name={ic} size={20} /></span><b>{l}</b><span>{sub}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {panel === 'tip' && <p className="brio-tip">{tip}</p>}
-        {panel === 'duel' && (
-          <div className="duel-list">
-            {colleagues.map((u) => (
-              <button key={u.id} type="button" className="duel" onClick={act(() => play({ mode: 'invite', to: u.id }))}>
-                <Avatar person={u} small /><b>{u.full_name}</b>
-                <span className={`small ${online.includes(u.id) ? 'good-text' : 'faint'}`}>{online.includes(u.id) ? '● connecté(e)' : 'pas connecté(e)'}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-          {panel && <button type="button" className="btn ghost sm" onClick={() => setPanel(null)}><Icon name="back" size={13} /> Retour</button>}
-          <button type="button" className="btn ghost sm" onClick={act(() => run(() => api.updateMe({ prefs: { brio: false } }), 'Brio fait une pause. Il revient depuis « Mon espace ».'))}>Mettre Brio en pause</button>
-          <button type="button" className="btn sm" onClick={onClose}>Fermer</button>
-        </div>
-        <p className="small faint">Astuce : clic droit sur Brio pour revenir ici, à tout moment.</p>
-      </div>
+    <div className="mascot-bubble news" role="dialog" aria-label="Les nouveautés de Brio">
+      <span className="spread"><span className="who">{NAME} · {all.length} nouveauté{all.length > 1 ? 's' : ''}</span><button type="button" className="x" aria-label="Masquer les nouveautés" onClick={onClose}><Icon name="x" size={13} /></button></span>
+      <ul className="news-list">
+        {list.map((it) => (
+          <li key={it.id}>
+            <button type="button" className={`news-item ${it.hot ? 'hot' : ''}`} onClick={() => { onClose(); it.go(); }}>
+              <span className="ico"><Icon name={it.icon} size={14} /></span>
+              <span className="txt"><b>{it.title}</b>{it.text && <span>{it.text}</span>}</span>
+              <Icon name="arrow" size={13} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {(all.length > 6 || notifs.length > 0) && (
+        <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+          {all.length > 6 && <button type="button" className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => { onClose(); toggleNotifs(); }}>Tout voir ({all.length})</button>}
+          {notifs.length > 0 && <button type="button" className="btn ghost sm" onClick={() => api.markAllNotifsRead().then(reload).catch(() => {})}>Tout marquer lu</button>}
+        </span>
+      )}
     </div>
   );
 }
 
+const IDLE = ['idle-wave', 'idle-jump', 'idle-spin', 'idle-look', 'idle-wiggle', 'idle-wave'];
+const first = (n) => (n || '').split(' ')[0];
+
+/** Le grand écran de Brio (clic droit sur lui) : sa tête grandit et tout se passe sur l'écran de son visage. */
+function BrioScreen({ onClose, tips, unread, chatUnread }) {
+  const { me, data, go, toggleNotifs, prefs, run } = useApp();
+  const [panel, setPanel] = useState(null); // null | 'duel' | 'tip'
+  const [focus, setFocus] = useState(0);
+  const [page, setPage] = useState(0);
+  const [online, setOnline] = useState([]);
+  const [tipIdx, setTipIdx] = useState(() => Math.floor(Math.random() * tips.length));
+  useEffect(() => { if (panel === 'duel') api.pongOnline().then((r) => setOnline(r.ids)).catch(() => setOnline([])); }, [panel]);
+  const act = (fn) => () => { onClose(); fn(); };
+  const open = (p) => () => { setPanel(p); setFocus(p === 'duel' ? 4 : 0); setPage(0); };
+  const back = () => { setPanel(null); setFocus(panel === 'duel' ? 5 : 6); };
+  const sounds = prefs.sounds !== false;
+  const ic = (name) => <Icon name={name} size={20} />;
+  const menu = [
+    { key: 'notifs', icon: ic('bell'), label: 'Notifs', title: 'Notifications', sub: unread ? `${unread} non lue${unread > 1 ? 's' : ''}` : 'Rien de neuf', hot: unread > 0, badge: unread || null, onClick: act(toggleNotifs) },
+    { key: 'chat', icon: ic('chat'), label: 'Messages', title: 'Messages', sub: chatUnread ? `${chatUnread} non lu${chatUnread > 1 ? 's' : ''}` : 'Discuter avec l’équipe', hot: chatUnread > 0, badge: chatUnread || null, onClick: act(() => go('chat')) },
+    me.role === 'crea'
+      ? { key: 'board', icon: ic('board'), label: 'Tableau', title: 'Mon tableau', sub: 'Mes briefs et mon planning', onClick: act(() => go('board')) }
+      : { key: 'new', icon: ic('plus'), label: 'Brief', title: 'Nouveau brief', sub: 'Speed, tactique, campagne…', onClick: act(() => go('new')) },
+    { key: 'home', icon: ic('spark'), label: 'À la une', title: 'À la une', sub: 'Actus, actu créa, badges', onClick: act(() => go('home')) },
+    { key: 'pong', icon: ic('play'), label: 'Pong', title: 'Pong contre Brio', sub: 'Premier à 5 points, dans mon visage !', onClick: act(() => play({ mode: 'solo' })) },
+    { key: 'duel', icon: ic('team'), label: 'Défier', title: 'Défier un collègue', sub: 'Pong en direct, au bureau', onClick: open('duel') },
+    { key: 'tip', icon: ic('star'), label: 'Astuce', title: 'Une astuce', sub: 'Brio en a plein', onClick: open('tip') },
+    { key: 'sounds', icon: ic(sounds ? 'bell' : 'x'), label: sounds ? 'Sons' : 'Muet', title: sounds ? 'Couper les sons' : 'Remettre les sons', sub: sounds ? 'Les sons sont activés' : 'Les sons sont coupés', onClick: () => run(() => api.updateMe({ prefs: { sounds: !sounds } }), sounds ? 'Sons coupés' : 'Sons activés') },
+    { key: 'pause', icon: ic('pause'), label: 'Pause', title: 'Mettre Brio en pause', sub: 'Il revient depuis « Mon espace »', onClick: act(() => run(() => api.updateMe({ prefs: { brio: false } }), 'Brio fait une pause. Il revient depuis « Mon espace ».')) },
+  ];
+  // Défier : les collègues en losanges (connectés d'abord), « Retour » au centre.
+  const colleagues = data.users.filter((u) => u.active && u.id !== me.id).sort((a, b) => online.includes(b.id) - online.includes(a.id));
+  const perPage = colleagues.length > 8 ? 7 : 8;
+  const shown = colleagues.slice(page * perPage, page * perPage + perPage);
+  const people = shown.map((u) => ({
+    key: u.id, icon: <Avatar person={u} small />, label: first(u.full_name), title: `Défier ${u.full_name}`,
+    sub: online.includes(u.id) ? 'connecté(e) : prêt(e) à jouer' : 'pas connecté(e) pour l’instant', hot: online.includes(u.id), onClick: act(() => play({ mode: 'invite', to: u.id })),
+  }));
+  const duel = [...people.slice(0, 4), { key: 'back', icon: ic('back'), label: 'Retour', title: 'Retour au menu', sub: 'Revenir au menu de Brio', onClick: back }, ...people.slice(4)];
+  if (colleagues.length > 8) duel[8] = { key: 'more', icon: ic('arrow'), label: 'Suivants', title: 'Collègues suivants', sub: 'Voir les autres collègues', onClick: () => setPage((p) => ((p + 1) * perPage >= colleagues.length ? 0 : p + 1)) };
+  while (duel.length < 9) duel.push(null);
+  const items = panel === 'duel' ? duel : menu;
+  const cur = panel !== 'tip' ? items[focus] || items.find(Boolean) : null;
+  const title = panel === 'duel' ? 'Qui veut perdre au Pong ?' : panel === 'tip' ? 'L’astuce de Brio' : `Salut ${first(me.full_name)} ! On fait quoi ?`;
+  return (
+    <BrioHead
+      label="Le menu de Brio"
+      onClose={onClose}
+      eyes={panel === 'tip' ? null : 'happy'}
+      text={panel === 'tip' ? <p className="brio-dtip">{tips[tipIdx % tips.length]}</p> : null}
+      caption={(
+        <>
+          <p className="brio-cap-hello">{title}</p>
+          {cur && <p className="brio-cap-now" aria-live="polite"><b>{cur.title}</b><span>{cur.sub}</span></p>}
+          <span className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {panel === 'tip' && <button type="button" className="btn pink sm" onClick={() => setTipIdx((i) => i + 1)}>Une autre astuce</button>}
+            {panel && <button type="button" className="btn ghost sm" onClick={back}><Icon name="back" size={13} /> Retour</button>}
+            <button type="button" className="btn sm" onClick={onClose}>Fermer</button>
+          </span>
+          <span className="small faint">Flèches du clavier pour choisir, Entrée pour valider, Échap pour fermer.</span>
+        </>
+      )}
+    >
+      {panel !== 'tip' && <DiamondGrid key={`${panel}-${page}`} items={items} focus={items[focus] ? focus : items.findIndex(Boolean)} setFocus={setFocus} />}
+    </BrioHead>
+  );
+}
+
 export default function Mascot({ view, event, shift }) {
-  const { me, data, go, toggleNotifs, prefs } = useApp();
+  const { me, data, prefs } = useApp();
   const [open, setOpen] = useState(false);
   const [mood, setMood] = useState('accueil');
   const [say, setSay] = useState(null);
@@ -110,8 +159,24 @@ export default function Mascot({ view, event, shift }) {
   const voice = () => { if (prefs.sounds !== false) ding('brio'); };
 
   const unread = data.notifications.filter((n) => !n.read).length;
-  const chatUnread = useMemo(() => totalUnread(unreadCounts(data, me)), [data, me]);
+  const counts = useMemo(() => unreadCounts(data, me), [data, me]);
+  const chatUnread = totalUnread(counts);
   const alert = unread + chatUnread > 0;
+  // La bulle des nouveautés s'ouvre toute seule quand quelque chose arrive (pas sur la page Messages).
+  const [news, setNews] = useState(false);
+  const total = unread + chatUnread;
+  const seen = useRef(0); // à la connexion, s’il y a des nouveautés, la bulle les montre tout de suite
+  const hover = useRef(false);
+  useEffect(() => {
+    if (total > seen.current && !screen && view !== 'chat') setNews(true);
+    if (!total) setNews(false);
+    seen.current = total;
+  }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!news) return undefined;
+    const t = setInterval(() => { if (!hover.current) setNews(false); }, 15000);
+    return () => clearInterval(t);
+  }, [news]);
 
   // Petit bonjour à l'arrivée.
   useEffect(() => { const t = setTimeout(() => setMood('neutre'), 4000); return () => clearTimeout(t); }, []);
@@ -156,14 +221,15 @@ export default function Mascot({ view, event, shift }) {
 
   const click = () => {
     voice();
-    if (alert && !open) { if (chatUnread && !unread) go('chat'); else toggleNotifs(); return; }
+    if (alert && !open) { setNews((x) => !x); return; }
     setOpen((o) => !o); setSay(null); setMood((m) => (m === 'accueil' ? 'neutre' : 'accueil')); setPlay((p) => p + 1);
   };
 
   const shownMood = asleep ? 'attente' : alert && !say ? 'notification' : mood;
   return (
     <>
-      <div className={`mascot ${shift ? 'shift' : ''} ${view === 'chat' ? 'lift' : ''} ${alert ? 'alert' : ''}`}>
+      <div className={`mascot ${shift ? 'shift' : ''} ${view === 'chat' ? 'lift' : ''} ${alert ? 'alert' : ''}`} onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }}>
+        {news && alert && !open && <NewsBubble counts={counts} onClose={() => setNews(false)} />}
         {open && (
           <div className={`mascot-bubble ${mood === 'erreur' ? 'err' : ''}`} role="status">
             <span className="who">{NAME}</span>
@@ -181,9 +247,9 @@ export default function Mascot({ view, event, shift }) {
           type="button"
           className={`mascot-btn ${idle} ${asleep ? 'asleep' : ''}`}
           onClick={click}
-          onContextMenu={(e) => { e.preventDefault(); voice(); setOpen(false); setScreen(true); }}
-          aria-expanded={open}
-          title={alert ? `${unread + chatUnread} nouveauté${unread + chatUnread > 1 ? 's' : ''} : cliquez pour voir` : `${NAME} : clic pour une astuce, clic droit pour son grand écran`}
+          onContextMenu={(e) => { e.preventDefault(); voice(); setOpen(false); setNews(false); setScreen(true); }}
+          aria-expanded={open || news}
+          title={alert ? `${unread + chatUnread} nouveauté${unread + chatUnread > 1 ? 's' : ''} : cliquez pour les voir` : `${NAME} : clic pour une astuce, clic droit pour son grand écran`}
         >
           <img key={`${shownMood}-${play2}`} className="brio-img enter" src={`./brio/brio-${shownMood}.svg`} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} width="96" height="88" />
           {alert && <span className="brio-count" aria-label={`${unread + chatUnread} nouveautés`}><Icon name={chatUnread && !unread ? 'chat' : 'bell'} size={13} />{unread + chatUnread > 99 ? '99+' : unread + chatUnread}</span>}

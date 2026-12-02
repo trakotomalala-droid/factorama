@@ -1,4 +1,4 @@
-import { BRIEF_KINDS, CAMPAIGN_MEDIA, STRATEGY_FIELDS, TASK_ORIGIN, TYPES } from './constants.js';
+import { BRIEF_KINDS, CAMPAIGN_MEDIA, STRATEGY_FIELDS, TASK_ORIGIN, TYPES, speedLabel, speedNatures } from './constants.js';
 
 /** Date du jour (heure locale) au format AAAA-MM-JJ. */
 export const localISO = (d = new Date()) => {
@@ -99,7 +99,7 @@ export function briefChecks(d) {
   const secs = kindSections(d);
   const has = (k) => secs.includes(k);
   const c = [['Nom du projet', !!d.project_name?.trim(), 'projet'], ['Client', !!d.client_id, 'projet']];
-  if (has('speed')) c.push(['Nature de la demande', !!d.speed?.nature, 'speed'], ['Ce qu’il faut faire', !!d.speed?.description?.trim(), 'speed']);
+  if (has('speed')) c.push(['Nature de la demande', speedNatures(d.speed).length > 0, 'speed'], ['Ce qu’il faut faire', !!d.speed?.description?.trim(), 'speed']);
   if (has('types')) c.push(['Type de demande', (d.types || []).length > 0, 'types']);
   if (has('details')) {
     for (const t of d.types || []) {
@@ -147,7 +147,7 @@ export function briefAsText(b, clientName, people) {
     '',
   ];
   if (b.kind === 'speed' || b.speed?.description) {
-    lines.splice(6, 0, `DEMANDE (${b.speed?.nature || 'speed brief'})\n${b.speed?.description || '—'}${b.speed?.format ? `\nFormat : ${b.speed.format}` : ''}`, '');
+    lines.splice(6, 0, `DEMANDE (${speedLabel(b.speed) || 'speed brief'})\n${b.speed?.description || '—'}${b.speed?.format ? `\nFormat : ${b.speed.format}` : ''}`, '');
   }
   const strat = STRATEGY_FIELDS.filter((f) => b.strategie?.[f.key]);
   if (strat.length) { lines.push('STRATÉGIE'); for (const f of strat) lines.push(`- ${f.label} : ${b.strategie[f.key]}`); lines.push(''); }

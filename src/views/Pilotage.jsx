@@ -138,7 +138,7 @@ export default function Pilotage() {
           </div>
           <div className="card card-pad stack">
             <h2>Commerciaux ce mois-ci</h2>
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead><tr><th>Commercial(e)</th><th>Créés</th><th>Actifs</th><th>À valider</th><th>Validés</th></tr></thead>
               <tbody>{commerciaux.map((u) => {
                 const m = data.briefs.filter((b) => b.created_by === u.id);
@@ -148,7 +148,7 @@ export default function Pilotage() {
                   <td className="num">{m.filter((b) => b.status === 'relecture').length}</td>
                   <td className="num">{m.filter((b) => b.validated_at?.slice(0, 7) === monthStart).length}</td></tr>;
               })}</tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       </div>

@@ -963,45 +963,59 @@ a.post-img { text-decoration: none; }
 .zzz i:nth-child(2) { animation-delay: 1s; font-size: 15px; }
 .zzz i:nth-child(3) { animation-delay: 2s; font-size: 19px; }
 @keyframes zzz { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-22px, -40px); opacity: 0; } }
-.brio-screen { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 40%, rgba(233, 71, 63, .35), rgba(28, 26, 29, .75)); backdrop-filter: blur(8px); animation: fade-in .25s both; overflow-y: auto; }
-.brio-screen-card { position: relative; width: min(720px, 100%); background: var(--surface); border-radius: 36px; padding: 120px 28px 24px; margin-top: 110px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; box-shadow: 0 40px 90px rgba(0, 0, 0, .35); animation: party-in .55s cubic-bezier(.3, 1.4, .5, 1) both; }
-.brio-screen-head { position: absolute; top: -120px; left: 50%; margin-left: -115px; filter: drop-shadow(0 20px 30px rgba(140, 50, 40, .3)); animation: brio-float 3.4s ease-in-out infinite; }
 @keyframes brio-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
-.brio-screen-card h2 { font-size: 24px; }
-.brio-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
-.brio-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 10px 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); text-align: center; transition: transform .15s, box-shadow .15s, border-color .15s; }
-.brio-tile:hover, .brio-tile:focus-visible { transform: translateY(-3px); box-shadow: var(--shadow); border-color: var(--pink); }
-.brio-tile .ic { width: 44px; height: 44px; border-radius: 15px; display: grid; place-items: center; background: var(--pink-soft); color: var(--pink-deep); margin-bottom: 4px; }
-.brio-tile b { font-weight: 500; font-size: 13.5px; }
-.brio-tile > span:last-child { font-size: 11.5px; color: var(--muted); }
-.brio-tile.hot { border-color: var(--pink); background: linear-gradient(180deg, var(--pink-soft), var(--surface)); }
-.brio-tip { font-size: 17px; max-width: 480px; background: var(--sunk); border-radius: 20px; padding: 18px 22px; }
-.duel-list { display: flex; flex-direction: column; gap: 6px; width: min(420px, 100%); max-height: 300px; overflow-y: auto; }
-.duel { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
-.duel:hover { border-color: var(--pink); }
-.duel b { font-weight: 500; }
-.pong-wrap { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: 12px; background: rgba(28, 26, 29, .8); backdrop-filter: blur(6px); animation: fade-in .2s both; }
-.pong-card { width: min(860px, 100%); background: var(--surface); border-radius: 28px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 40px 90px rgba(0, 0, 0, .4); }
-.pong-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 0 6px; }
-.pong-head > span:last-child { justify-self: end; }
-.pong-head b { font-weight: 500; }
 .pong-score { font-size: 26px; font-weight: 600; }
-.pong-score i { color: var(--faint); font-style: normal; }
-.pong-stage { position: relative; border-radius: 18px; overflow: hidden; background: #1C1A1D; }
-.pong-stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 800 / 480; cursor: none; touch-action: none; }
-.pong-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #fff; text-align: center; background: rgba(28, 26, 29, .55); padding: 16px; }
-.pong-over b { font-size: 22px; font-weight: 600; }
-.pong-over.count { background: transparent; pointer-events: none; }
-.pong-over.count b { font-size: 96px; animation: count-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; color: #E9473F; }
-.pong-foot { flex-wrap: wrap; gap: 8px; padding: 0 6px; }
+.pong-score i { opacity: .45; font-style: normal; }
 .pong-invite { position: fixed; z-index: 140; right: 22px; bottom: 130px; display: flex; gap: 12px; align-items: center; padding: 14px 18px 14px 12px; border-radius: 22px; background: var(--surface); box-shadow: 0 20px 50px rgba(0, 0, 0, .2); border: 2px solid var(--pink); animation: party-in .5s cubic-bezier(.3, 1.4, .5, 1) both; max-width: calc(100vw - 32px); }
-@media (max-width: 860px) {
-  .brio-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .brio-screen-card { padding-top: 100px; }
-  .brio-screen-head { width: 180px; height: 165px; margin-left: -90px; top: -95px; }
-  .pong-invite { right: 16px; bottom: 100px; }
-}
-@media (prefers-reduced-motion: reduce) { .mascot-btn .brio-img, .brio-screen-head, .brio-count, .zzz i { animation: none !important; } }
+@media (max-width: 860px) { .pong-invite { right: 16px; bottom: 100px; } }
+
+/* Le visage de Brio en grand (clic droit) : menu en losanges et Pong dans l'écran du visage */
+.brio-face-wrap { position: fixed; inset: 0; z-index: 160; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; overflow-y: auto; background: radial-gradient(circle at 50% 38%, rgba(233, 71, 63, .38), rgba(28, 26, 29, .86) 70%); backdrop-filter: blur(9px); animation: fade-in .25s both; }
+.brio-face { position: relative; flex: none; width: min(540px, 92vw, calc((100dvh - 250px) * 1.185)); min-width: 260px; aspect-ratio: 391 / 330; filter: drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); animation: face-grow .45s cubic-bezier(.3, 1.25, .5, 1) both; transform-origin: 50% 60%; }
+@keyframes face-grow { from { transform: translate(34vw, 34vh) scale(.12); opacity: .2; } to { transform: none; opacity: 1; } }
+.brio-face-head { display: block; width: 100%; height: 100%; user-select: none; pointer-events: none; }
+.brio-dscreen { position: absolute; left: 48.2%; top: 48.9%; width: 47.5%; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(var(--tilt)); border-radius: 21%; overflow: hidden; background: radial-gradient(circle at 30% 25%, #343236, #121113 62%, #0a090b); box-shadow: inset 0 0 22px rgba(0, 0, 0, .7); }
+.brio-dscreen::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(200deg, rgba(255, 255, 255, .13), transparent 30%); }
+.brio-eyes-layer { position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(calc(-1 * var(--tilt))); pointer-events: none; }
+.brio-eyes svg { width: 157%; margin-left: -28.5%; display: block; overflow: visible; fill: none; stroke: #F2FBFF; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 4px #9FDDFF) drop-shadow(0 0 9px #9FDDFF); animation: brio-blink 4.5s infinite; transform-origin: center; }
+.brio-eyes.round svg { fill: #F2FBFF; stroke: none; }
+.brio-dgrid ~ .brio-eyes-layer, .brio-eyes-layer:has(+ .brio-dgrid) { opacity: .7; }
+@keyframes brio-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+.brio-dgrid { position: absolute; inset: 7%; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 6.5%; }
+.brio-dtile { position: relative; display: grid; place-items: center; padding: 0; min-width: 0; border-radius: 24%; border: 2px solid rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .04); color: #fff; cursor: pointer; transition: transform .15s, background .15s, border-color .15s, box-shadow .15s; animation: tile-in .35s both; }
+.brio-dtile:nth-child(2), .brio-dtile:nth-child(3) { animation-delay: .05s; } .brio-dtile:nth-child(4), .brio-dtile:nth-child(5), .brio-dtile:nth-child(6) { animation-delay: .1s; }
+.brio-dtile:nth-child(7), .brio-dtile:nth-child(8) { animation-delay: .15s; } .brio-dtile:nth-child(9) { animation-delay: .2s; }
+@keyframes tile-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.brio-dtile:hover, .brio-dtile.on { background: #E9473F; border-color: #fff; transform: scale(1.08); box-shadow: 0 0 22px rgba(233, 71, 63, .65); z-index: 1; }
+.brio-dtile:focus-visible { outline: 3px solid #9FDDFF; outline-offset: 2px; }
+.brio-dtile.hot { border-color: #FF8A80; box-shadow: 0 0 14px rgba(233, 71, 63, .7); }
+.brio-dtile .in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; transform: rotate(calc(-1 * var(--tilt))); pointer-events: none; }
+.brio-dtile .in i { font-style: normal; font-size: clamp(8.5px, 2.2vw, 11.5px); font-weight: 500; line-height: 1.1; white-space: nowrap; }
+.brio-dtile .in svg { width: clamp(15px, 3.8vw, 21px); height: clamp(15px, 3.8vw, 21px); }
+.brio-dtile .avatar { width: clamp(20px, 5vw, 28px); height: clamp(20px, 5vw, 28px); font-size: clamp(8px, 2vw, 11px); box-shadow: 0 0 0 2px rgba(255, 255, 255, .8); }
+.dbadge { position: absolute; top: -9px; right: -16px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: #E9473F; color: #fff; font-size: 10.5px; font-weight: 600; line-height: 16px; border: 2px solid #121113; }
+.brio-dtile.on .dbadge, .brio-dtile:hover .dbadge { background: #fff; color: #E9473F; }
+.brio-dtext { position: absolute; left: 48.2%; top: 48.9%; width: 40%; transform: translate(-50%, -50%); color: #fff; text-align: center; pointer-events: none; display: grid; place-items: center; }
+.brio-dtext.low { top: 66%; }
+.brio-dtip { font-size: clamp(11px, 2.6vw, 14.5px); line-height: 1.4; animation: fade-in .3s both; }
+.brio-dcount { font-size: clamp(44px, 11vw, 84px); font-weight: 700; color: #E9473F; text-shadow: 0 0 22px rgba(233, 71, 63, .7); animation: count-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.brio-dsmall { font-size: clamp(11px, 2.6vw, 15px); font-weight: 500; }
+.brio-pong { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: none; outline: none; }
+.brio-face-caption { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, 100%); color: #fff; text-align: center; animation: fade-in .4s .15s both; }
+.brio-cap-hello { font-size: clamp(18px, 4.4vw, 24px); font-weight: 600; }
+.brio-cap-now { display: flex; flex-direction: column; gap: 1px; min-height: 42px; }
+.brio-cap-now b { font-size: 16.5px; font-weight: 600; }
+.brio-cap-now span { font-size: 13.5px; opacity: .78; }
+.brio-face-caption .faint { color: rgba(255, 255, 255, .55); }
+.brio-face-caption .muted { color: rgba(255, 255, 255, .75); }
+.brio-face-caption .btn.ghost { color: #fff; border-color: rgba(255, 255, 255, .35); background: transparent; }
+.brio-face-caption .btn:not(.ghost):not(.pink) { color: var(--ink); background: #fff; border-color: #fff; }
+.pong-board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; width: 100%; }
+.pong-board > span:first-child { justify-self: end; } .pong-board > span:last-child { justify-self: start; }
+.pong-board b { font-weight: 500; }
+.pong-me { width: 10px; height: 10px; background: #E9473F; transform: rotate(45deg); border-radius: 2px; }
+@media (max-width: 860px) { .brio-face-caption .small.faint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mascot-btn .brio-img, .brio-count, .zzz i, .brio-face, .brio-dtile, .brio-eyes svg { animation: none !important; } }
 
 /* L'actu créa automatique (Creapills) */
 .more-btn { align-self: flex-start; font-size: 15px; padding: 11px 20px; }
@@ -1012,3 +1026,22 @@ a.post-img { text-decoration: none; }
 .actu-item .faint { display: block; margin-top: 2px; }
 .actu-item .pub-thumb { width: 64px; height: 48px; }
 .feed-state { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* La bulle des nouveautés de Brio : un clic mène directement au bon écran */
+.mascot-bubble.news { width: min(340px, calc(100vw - 44px)); padding: 12px 12px 10px; gap: 6px; }
+.mascot-bubble.news .x { border: 0; background: none; color: var(--muted); padding: 4px; border-radius: 8px; display: grid; place-items: center; }
+.mascot-bubble.news .x:hover { background: var(--sunk); }
+.news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.news-item { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; color: var(--ink); transition: border-color .15s, background .15s, transform .15s; animation: pop2 .25s both; }
+.news-item:hover, .news-item:focus-visible { border-color: var(--pink); background: var(--pink-soft); transform: translateX(-2px); }
+.news-item .ico { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--pink-soft); color: var(--pink-deep); }
+.news-item.hot .ico { background: var(--pink); color: #fff; }
+.news-item .txt { min-width: 0; display: flex; flex-direction: column; }
+.news-item .txt b { font-size: 12.5px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.news-item .txt span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.news-item > svg { color: var(--faint); }
+
+/* Speed brief : plusieurs petites demandes, rangées par famille */
+.speed-groups { display: flex; flex-direction: column; gap: 10px; }
+.speed-group { display: flex; flex-direction: column; gap: 5px; }
+.speed-group .eyebrow { margin: 0; font-size: 10.5px; }

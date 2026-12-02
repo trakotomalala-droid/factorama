@@ -10,6 +10,8 @@ import { Avatar, Icon } from '../components/ui.jsx';
 export default function Chat({ seed }) {
   const { me, data, people, reload } = useApp();
   const [channel, setChannel] = useState(seed?.channel || 'general');
+  // Ouvert depuis Brio ou une notification alors qu'on est déjà dans le chat : on change de canal.
+  useEffect(() => { if (seed?.channel) setChannel(seed.channel); }, [seed]);
   const counts = unreadCounts(data, me);
   const messages = data.messages.filter((m) => m.channel === channel);
   const others = data.users.filter((u) => u.active && u.id !== me.id);

@@ -157,7 +157,7 @@ function createInitialTasks(b, userId) {
   } else if (b.deliverables?.length) {
     for (const x of b.deliverables) addTask(b.id, { title: `${x.qty || 1} × ${x.format}`, detail: [x.dims, x.note].filter(Boolean).join(' · '), media: x.type, deadline: b.deadline, origin: 'brief' }, userId);
   } else {
-    addTask(b.id, { title: b.speed?.nature || b.project_name, detail: b.speed?.description || '', deadline: b.deadline, origin: 'brief' }, userId);
+    addTask(b.id, { title: (Array.isArray(b.speed?.nature) ? b.speed.nature.map((n) => (n === 'Autre' && b.speed.autre ? b.speed.autre : n)).join(', ') : b.speed?.nature) || b.project_name, detail: b.speed?.description || '', deadline: b.deadline, origin: 'brief' }, userId);
   }
 }
 /** Arrête les chronos qui tournent sur un projet (projet terminé). */

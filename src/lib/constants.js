@@ -219,8 +219,20 @@ export const BRIEF_KINDS = {
 /** Lieux proposés pour le brief oral (obligatoire). */
 export const ORAL_PLACES = ['Bureau des créas', 'Salle de réunion', 'Terrasse', 'Visio / téléphone'];
 
-/** Speed brief : la nature de la petite demande. */
-export const SPEED_NATURES = ['Retouche image', 'Déclinaison de format', 'Petit visuel', 'Correction de texte', 'Redimensionnement', 'Mise à jour d’un fichier', 'Montage rapide', 'Autre'];
+/** Speed brief : la nature des petites demandes (plusieurs choix possibles), rangées par famille. */
+export const SPEED_GROUPS = [
+  ['Image', ['Retouche image', 'Détourage', 'Changement de prix / promo', 'Changement de date / texte sur visuel', 'Mockup / présentation client']],
+  ['Formats', ['Déclinaison de format', 'Redimensionnement', 'Adaptation réseaux sociaux', 'Export pour impression (BAT, PDF HD)', 'Export web (JPEG, PNG, WebP)']],
+  ['Petites créations', ['Petit visuel', 'Post réseaux sociaux', 'Story / Reel', 'Bannière web', 'Flyer / affichette', 'Carte de visite', 'Signature e-mail', 'Invitation / carte de vœux']],
+  ['Texte', ['Correction de texte', 'Traduction (FR / MG / EN)', 'Accroche rapide', 'Légende de post']],
+  ['Vidéo et son', ['Montage rapide', 'Sous-titrage vidéo', 'Animation simple (GIF)', 'Ajout de logo / musique', 'Coupe d’un spot (version courte)']],
+  ['Fichiers', ['Mise à jour d’un fichier', 'Mise à jour du logo ou de la charte', 'Récupérer / ranger des sources']],
+];
+export const SPEED_NATURES = [...SPEED_GROUPS.flatMap(([, o]) => o), 'Autre'];
+/** Anciennes fiches : une seule nature (texte) ; désormais une liste. */
+export const speedNatures = (speed) => (Array.isArray(speed?.nature) ? speed.nature : speed?.nature ? [speed.nature] : []);
+/** La nature, lisible : « Retouche image, Story / Reel » (avec la précision de « Autre »). */
+export const speedLabel = (speed) => speedNatures(speed).map((n) => (n === 'Autre' && speed?.autre?.trim() ? speed.autre.trim() : n)).join(', ');
 
 /** Brief stratégique : les questions de fond. */
 export const STRATEGY_FIELDS = [
