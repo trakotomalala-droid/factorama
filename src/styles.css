@@ -977,9 +977,9 @@ a.post-img { text-decoration: none; }
 .brio-dscreen { position: absolute; left: 48.2%; top: 48.9%; width: 47.5%; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(var(--tilt)); border-radius: 21%; overflow: hidden; background: radial-gradient(circle at 30% 25%, #343236, #121113 62%, #0a090b); box-shadow: inset 0 0 22px rgba(0, 0, 0, .7); }
 .brio-dscreen::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(200deg, rgba(255, 255, 255, .13), transparent 30%); }
 .brio-eyes-layer { position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(calc(-1 * var(--tilt))); pointer-events: none; }
-.brio-eyes svg { width: 157%; margin-left: -28.5%; display: block; overflow: visible; fill: none; stroke: #F2FBFF; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 4px #9FDDFF) drop-shadow(0 0 9px #9FDDFF); animation: brio-blink 4.5s infinite; transform-origin: center; }
+.brio-eyes svg { width: 157%; margin-left: -28.5%; display: block; overflow: visible; fill: none; stroke: #F2FBFF; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 4px #9FDDFF) drop-shadow(0 0 10px #9FDDFF); animation: brio-blink 4.5s infinite; transform-origin: center; }
 .brio-eyes.round svg { fill: #F2FBFF; stroke: none; }
-.brio-dgrid ~ .brio-eyes-layer, .brio-eyes-layer:has(+ .brio-dgrid) { opacity: .7; }
+.brio-face-caption .btn svg { width: 14px; height: 14px; }
 @keyframes brio-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 .brio-dgrid { position: absolute; inset: 7%; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 6.5%; }
 .brio-dtile { position: relative; display: grid; place-items: center; padding: 0; min-width: 0; border-radius: 24%; border: 2px solid rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .04); color: #fff; cursor: pointer; transition: transform .15s, background .15s, border-color .15s, box-shadow .15s; animation: tile-in .35s both; }

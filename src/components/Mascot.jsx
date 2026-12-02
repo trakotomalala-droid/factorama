@@ -90,33 +90,39 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
   useEffect(() => { if (panel === 'duel') api.pongOnline().then((r) => setOnline(r.ids)).catch(() => setOnline([])); }, [panel]);
   const act = (fn) => () => { onClose(); fn(); };
   const open = (p) => () => { setPanel(p); setFocus(p === 'duel' ? 4 : 0); setPage(0); };
-  const back = () => { setPanel(null); setFocus(panel === 'duel' ? 5 : 6); };
+  const back = () => { setPanel(null); setFocus(panel === 'duel' ? 7 : 8); };
   const sounds = prefs.sounds !== false;
   const ic = (name) => <Icon name={name} size={20} />;
+  // Les cases gauche et droite du milieu restent libres : ce sont les yeux de Brio.
   const menu = [
     { key: 'notifs', icon: ic('bell'), label: 'Notifs', title: 'Notifications', sub: unread ? `${unread} non lue${unread > 1 ? 's' : ''}` : 'Rien de neuf', hot: unread > 0, badge: unread || null, onClick: act(toggleNotifs) },
     { key: 'chat', icon: ic('chat'), label: 'Messages', title: 'Messages', sub: chatUnread ? `${chatUnread} non lu${chatUnread > 1 ? 's' : ''}` : 'Discuter avec l’équipe', hot: chatUnread > 0, badge: chatUnread || null, onClick: act(() => go('chat')) },
     me.role === 'crea'
       ? { key: 'board', icon: ic('board'), label: 'Tableau', title: 'Mon tableau', sub: 'Mes briefs et mon planning', onClick: act(() => go('board')) }
       : { key: 'new', icon: ic('plus'), label: 'Brief', title: 'Nouveau brief', sub: 'Speed, tactique, campagne…', onClick: act(() => go('new')) },
-    { key: 'home', icon: ic('spark'), label: 'À la une', title: 'À la une', sub: 'Actus, actu créa, badges', onClick: act(() => go('home')) },
+    null, // œil gauche
     { key: 'pong', icon: ic('play'), label: 'Pong', title: 'Pong contre Brio', sub: 'Premier à 5 points, dans mon visage !', onClick: act(() => play({ mode: 'solo' })) },
+    null, // œil droit
+    { key: 'home', icon: ic('spark'), label: 'À la une', title: 'À la une', sub: 'Actus, actu créa, badges', onClick: act(() => go('home')) },
     { key: 'duel', icon: ic('team'), label: 'Défier', title: 'Défier un collègue', sub: 'Pong en direct, au bureau', onClick: open('duel') },
     { key: 'tip', icon: ic('star'), label: 'Astuce', title: 'Une astuce', sub: 'Brio en a plein', onClick: open('tip') },
+  ];
+  const settings = [
     { key: 'sounds', icon: ic(sounds ? 'bell' : 'x'), label: sounds ? 'Sons' : 'Muet', title: sounds ? 'Couper les sons' : 'Remettre les sons', sub: sounds ? 'Les sons sont activés' : 'Les sons sont coupés', onClick: () => run(() => api.updateMe({ prefs: { sounds: !sounds } }), sounds ? 'Sons coupés' : 'Sons activés') },
     { key: 'pause', icon: ic('pause'), label: 'Pause', title: 'Mettre Brio en pause', sub: 'Il revient depuis « Mon espace »', onClick: act(() => run(() => api.updateMe({ prefs: { brio: false } }), 'Brio fait une pause. Il revient depuis « Mon espace ».')) },
   ];
   // Défier : les collègues en losanges (connectés d'abord), « Retour » au centre.
   const colleagues = data.users.filter((u) => u.active && u.id !== me.id).sort((a, b) => online.includes(b.id) - online.includes(a.id));
-  const perPage = colleagues.length > 8 ? 7 : 8;
+  const perPage = colleagues.length > 6 ? 5 : 6;
   const shown = colleagues.slice(page * perPage, page * perPage + perPage);
   const people = shown.map((u) => ({
     key: u.id, icon: <Avatar person={u} small />, label: first(u.full_name), title: `Défier ${u.full_name}`,
     sub: online.includes(u.id) ? 'connecté(e) : prêt(e) à jouer' : 'pas connecté(e) pour l’instant', hot: online.includes(u.id), onClick: act(() => play({ mode: 'invite', to: u.id })),
   }));
-  const duel = [...people.slice(0, 4), { key: 'back', icon: ic('back'), label: 'Retour', title: 'Retour au menu', sub: 'Revenir au menu de Brio', onClick: back }, ...people.slice(4)];
-  if (colleagues.length > 8) duel[8] = { key: 'more', icon: ic('arrow'), label: 'Suivants', title: 'Collègues suivants', sub: 'Voir les autres collègues', onClick: () => setPage((p) => ((p + 1) * perPage >= colleagues.length ? 0 : p + 1)) };
-  while (duel.length < 9) duel.push(null);
+  const duel = Array(9).fill(null);
+  [0, 1, 2, 6, 7, 8].forEach((slot, k) => { duel[slot] = people[k] || null; });
+  duel[4] = { key: 'back', icon: ic('back'), label: 'Retour', title: 'Retour au menu', sub: 'Revenir au menu de Brio', onClick: back };
+  if (colleagues.length > 6) duel[8] = { key: 'more', icon: ic('arrow'), label: 'Suivants', title: 'Collègues suivants', sub: 'Voir les autres collègues', onClick: () => setPage((p) => ((p + 1) * perPage >= colleagues.length ? 0 : p + 1)) };
   const items = panel === 'duel' ? duel : menu;
   const cur = panel !== 'tip' ? items[focus] || items.find(Boolean) : null;
   const title = panel === 'duel' ? 'Qui veut perdre au Pong ?' : panel === 'tip' ? 'L’astuce de Brio' : `Salut ${first(me.full_name)} ! On fait quoi ?`;
@@ -133,6 +139,7 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
           <span className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
             {panel === 'tip' && <button type="button" className="btn pink sm" onClick={() => setTipIdx((i) => i + 1)}>Une autre astuce</button>}
             {panel && <button type="button" className="btn ghost sm" onClick={back}><Icon name="back" size={13} /> Retour</button>}
+            {!panel && settings.map((x) => <button key={x.key} type="button" className="btn ghost sm" onClick={x.onClick}>{x.icon}{x.title}</button>)}
             <button type="button" className="btn sm" onClick={onClose}>Fermer</button>
           </span>
           <span className="small faint">Flèches du clavier pour choisir, Entrée pour valider, Échap pour fermer.</span>

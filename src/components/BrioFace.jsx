@@ -37,8 +37,8 @@ export function BrioEyes({ kind = 'happy' }) {
     <span className={`brio-eyes ${kind}`} aria-hidden="true">
       <svg viewBox="-50 -20 100 40">
         {kind === 'happy'
-          ? <><path d="M-35 3 Q-30 -6 -25 3" /><path d="M25 3 Q30 -6 35 3" /></>
-          : <><ellipse cx="-30" cy="0" rx="4" ry="7" /><ellipse cx="30" cy="0" rx="4" ry="7" /></>}
+          ? <><path d="M-37 4 Q-30 -8 -23 4" /><path d="M23 4 Q30 -8 37 4" /></>
+          : <><ellipse cx="-30" cy="0" rx="5" ry="8" /><ellipse cx="30" cy="0" rx="5" ry="8" /></>}
       </svg>
     </span>
   );
