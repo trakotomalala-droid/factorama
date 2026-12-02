@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { TYPES } from '../lib/constants.js';
-import { dossierLabel, fmtMinutes, greeting, isDone } from '../lib/utils.js';
+import { dossierLabel, fmtMinutes, isDone } from '../lib/utils.js';
 import { Agenda, OralTag } from '../components/Planning.jsx';
 import { ProjectTimer } from '../components/Sidebar.jsx';
 import { Avatar, Due, Icon, TypeTags } from '../components/ui.jsx';
 
+// Chaque colonne a sa couleur et son picto, comme sur Trello ou Linear : on repère l'étape d'un coup d'œil.
 const COLS = [
-  ['envoye', 'À démarrer'],
-  ['en_cours', 'En cours'],
-  ['relecture', 'En relecture'],
-  ['livre', 'Livrés et terminés'],
+  ['envoye', 'À démarrer', 'blue', 'flag'],
+  ['en_cours', 'En cours', 'coral', 'play'],
+  ['relecture', 'En relecture', 'amber', 'search'],
+  ['livre', 'Livrés et terminés', 'green', 'check'],
 ];
 
 export default function CreaBoard() {
@@ -27,8 +27,7 @@ export default function CreaBoard() {
     <div className="page">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Mon tableau</p>
-          <h1>{greeting(me.full_name)}</h1>
+          <h1>Mon tableau</h1>
           <p className="sub">{todo ? `${todo} brief${todo > 1 ? 's' : ''} à démarrer` : 'Aucun nouveau brief'}{soon ? `, dont ${soon} à rendre très vite` : ''}. Seuls les briefs qui vous sont adressés apparaissent ici.</p>
         </div>
         <select className="input" style={{ width: 'auto' }} aria-label="Filtrer par type" value={type} onChange={(e) => setType(e.target.value)}>
@@ -36,21 +35,20 @@ export default function CreaBoard() {
           {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
         </select>
       </div>
-      <UneStrip />
       <div className="card card-pad stack" style={{ gap: 10 }}>
         <div className="spread"><h2>Mon planning</h2><span className="small faint">Briefs oraux, tâches et deadlines des 3 prochaines semaines</span></div>
         <Agenda userId={me.id} />
       </div>
       <div className="board-wrap">
         <div className="board">
-          {COLS.map(([status, label]) => {
+          {COLS.map(([status, label, color, icon]) => {
             const inCol = (b) => (status === 'livre' ? isDone(b) : b.status === status);
             let items = mine.filter(inCol).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
             const hidden = status === 'livre' ? Math.max(0, items.length - 8) : 0;
             if (hidden) items = [...items].sort((a, b) => (b.finished_at || b.validated_at || '').localeCompare(a.finished_at || a.validated_at || '')).slice(0, 8);
             return (
-              <section key={status} className="col" aria-label={label}>
-                <div className="col-head"><h3>{label}</h3><span className="count num">{mine.filter(inCol).length}</span></div>
+              <section key={status} className={`col c-${color}`} aria-label={label}>
+                <div className="col-head"><h3><span className="col-ic"><Icon name={icon} size={13} /></span>{label}</h3><span className="count num">{mine.filter(inCol).length}</span></div>
                 {items.map((b) => {
                   const com = people(b.created_by);
                   const live = running?.brief_id === b.id;

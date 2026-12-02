@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ACTIVITIES, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
@@ -121,6 +121,8 @@ function PresenceSelect() {
   );
 }
 
+const COUNT_HINT = { dash: 'livraisons à valider', board: 'briefs à démarrer', chat: 'messages non lus', briefs: 'livraisons à valider', home: 'nouveautés à la une' };
+
 export default function Sidebar({ view }) {
   const { me, data, go, signOut, toggleNotifs } = useApp();
   const unread = data.notifications.filter((n) => !n.read).length;
@@ -131,7 +133,6 @@ export default function Sidebar({ view }) {
     board: data.briefs.filter((b) => mine(b) && b.status === 'envoye').length,
     chat: chatUnread,
     briefs: data.briefs.filter((b) => b.status === 'relecture').length,
-    clients: data.clients.length,
   };
 
   return (
@@ -143,12 +144,18 @@ export default function Sidebar({ view }) {
           {unread > 0 && <span className="dot num">{unread > 99 ? '99+' : unread}</span>}
         </button>
       </div>
+      {NAV[me.role].filter((x) => x[4] === 'cta').map(([v, label, icon]) => (
+        <button key={v} type="button" className={`nav-cta ${view === v ? 'on' : ''}`} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}><Icon name={icon} size={18} /> {label}</button>
+      ))}
       <nav className="nav" aria-label="Navigation">
-        {NAV[me.role].map(([v, label, icon]) => (
-          <button key={v} type="button" onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}>
-            <Icon name={icon} /> <span>{label}</span>
-            {counts[v] ? <span className={`count num ${v === 'chat' ? 'hot' : ''}`}>{counts[v]}</span> : null}
-          </button>
+        {NAV[me.role].filter((x) => x[4] !== 'cta').map(([v, label, icon, color, group], i, list) => (
+          <Fragment key={v}>
+            {group && group !== list[i - 1]?.[4] && <span className="nav-group">{group}</span>}
+            <button type="button" className={`c-${color}`} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}>
+              <span className="ni"><Icon name={icon} size={17} /></span> <span>{label}</span>
+              {counts[v] ? <span className={`count num ${v === 'chat' || v === 'dash' || v === 'board' ? 'hot' : ''}`} title={COUNT_HINT[v]}>{counts[v]}</span> : null}
+            </button>
+          </Fragment>
         ))}
       </nav>
       <div className="side-foot">

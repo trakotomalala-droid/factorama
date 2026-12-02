@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
-import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { LEAVE_KINDS, PRESENCE } from '../lib/constants.js';
 import { useNow } from '../components/Sidebar.jsx';
 import { ACTION_LABEL } from '../lib/activity.js';
 import { UpcomingOrals } from './ComDashboard.jsx';
-import { daysUntil, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, greeting, leaveToday, localISO, todayISO } from '../lib/utils.js';
+import { daysUntil, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, leaveToday, localISO, todayISO } from '../lib/utils.js';
 import { Avatar, Due, Icon, PresencePill, StatusPill } from '../components/ui.jsx';
 
 export { ACTION_LABEL };
@@ -67,28 +66,27 @@ export default function Pilotage() {
   const monthStart = today.slice(0, 7);
 
   const stats = [
-    ['Briefs actifs', active.length, null, () => go('briefs', { status: 'actifs' })],
-    ['En retard', late.length, late.length ? 'crit' : null, () => go('briefs', { status: 'retard' })],
-    ['À valider', active.filter((b) => b.status === 'relecture').length, null, () => go('briefs', { status: 'relecture' })],
-    ['Briefs oraux aujourd’hui', oral.length, null, null],
-    ['Présents', `${present}/${users.length}`, null, () => go('team')],
-    ['Temps saisi aujourd’hui', fmtMinutes(todayMinutes), null, () => go('time')],
+    ['Briefs actifs', active.length, null, () => go('briefs', { status: 'actifs' }), 'blue', 'layers'],
+    ['En retard', late.length, late.length ? 'crit' : null, () => go('briefs', { status: 'retard' }), 'coral', 'flag'],
+    ['À valider', active.filter((b) => b.status === 'relecture').length, null, () => go('briefs', { status: 'relecture' }), 'amber', 'check'],
+    ['Briefs oraux aujourd’hui', oral.length, null, null, 'rose', 'mic'],
+    ['Présents', `${present}/${users.length}`, null, () => go('team'), 'teal', 'team'],
+    ['Temps saisi aujourd’hui', fmtMinutes(todayMinutes), null, () => go('time'), 'violet', 'clock'],
   ];
 
   return (
     <div className="page">
       <div className="page-head">
-        <div><p className="eyebrow">Pilotage du studio</p><h1>{greeting(me.full_name)}</h1>
+        <div><h1>Pilotage du studio</h1>
           <p className="sub">{active.length} brief{active.length > 1 ? 's' : ''} en circulation{late.length ? `, ${late.length} en retard` : ''}{soon.length ? `, ${soon.length} à rendre sous 48 h` : ''}.</p></div>
       </div>
-      <UneStrip />
 
       <UpcomingOrals briefs={data.briefs} />
 
       <div className="stats six">
-        {stats.map(([label, v, tone, fn]) => (
-          <button key={label} type="button" className={`stat ${tone === 'crit' ? 'hot' : ''}`} onClick={fn || undefined} disabled={!fn}>
-            <b className="num">{v}</b><span>{label}</span>
+        {stats.map(([label, v, tone, fn, color, icon]) => (
+          <button key={label} type="button" className={`stat c-${color} ${tone === 'crit' ? 'hot' : ''}`} onClick={fn || undefined} disabled={!fn}>
+            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num">{v}</b><span>{label}</span>
           </button>
         ))}
       </div>

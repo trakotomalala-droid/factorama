@@ -30,11 +30,16 @@ export const useApp = () => useContext(Ctx);
 const EMPTY = { users: [], clients: [], briefs: [], messages: [], reads: {}, notifications: [], time: [], leaves: [], templates: [], gifs: [], activity: [], settings: {}, posts: [], badges: [], santa: null };
 
 /** Les pages de chaque rôle, dans l'ordre du menu. */
+/*
+ * Le menu : [vue, libellé, picto, couleur, groupe]. « À la une » d'abord : c'est la première page vue.
+ * Une couleur par rubrique, la même partout (menu, titres de page, raccourcis de Brio).
+ */
 export const NAV = {
-  commercial: [['dash', 'Mes briefs', 'home'], ['home', 'À la une', 'spark'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
-  crea: [['board', 'Mon tableau', 'board'], ['home', 'À la une', 'spark'], ['folders', 'Mes dossiers projet', 'folder'], ['chat', 'Messages', 'chat'], ['time', 'Mon temps', 'clock'], ['team', 'Équipe', 'team']],
-  admin: [['pilotage', 'Pilotage', 'gauge'], ['home', 'À la une', 'spark'], ['briefs', 'Tous les briefs', 'list'], ['report', 'Rapport mensuel', 'chart'], ['new', 'Nouveau brief', 'plus'], ['clients', 'Clients', 'users'], ['chat', 'Messages', 'chat'], ['time', 'Temps de l’équipe', 'clock'], ['team', 'Équipe', 'team'], ['accounts', 'Comptes', 'key']],
+  commercial: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['dash', 'Mes briefs', 'list', 'blue', 'Mon travail'], ['clients', 'Clients', 'users', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
+  crea: [['home', 'À la une', 'spark', 'coral', ''], ['board', 'Mon tableau', 'board', 'blue', 'Mon travail'], ['folders', 'Mes dossiers projet', 'folder', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
+  admin: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['pilotage', 'Pilotage', 'gauge', 'blue', 'Le studio'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Le studio'], ['clients', 'Clients', 'users', 'amber', 'Le studio'], ['time', 'Temps de l’équipe', 'clock', 'violet', 'Le studio'], ['report', 'Rapport mensuel', 'chart', 'rose', 'Le studio'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe'], ['accounts', 'Comptes et réglages', 'key', 'slate', 'Direction']],
 };
+
 
 export default function App() {
   const [phase, setPhase] = useState('loading'); // loading | setup | login | password | app | offline

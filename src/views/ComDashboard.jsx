@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { UneStrip } from '../components/Social.jsx';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { dossierLabel, fmtOral, greeting, isDone, searchText } from '../lib/utils.js';
+import { dossierLabel, fmtOral, isDone, searchText } from '../lib/utils.js';
 import { OralTag } from '../components/Planning.jsx';
 import { Avatars, Btn, Due, Empty, Icon, StatusPill, TypeTags } from '../components/ui.jsx';
 
@@ -55,27 +54,24 @@ export default function ComDashboard() {
   let list = filter ? mine.filter((b) => b.status === filter) : mine.filter((b) => !isDone(b) || Date.now() - Date.parse(b.updated_at || b.created_at) < 30 * 864e5);
   if (qs) list = mine.filter((b) => searchText(`${b.project_name} ${clientName(b.client_id)} B-${b.number} ${b.dossier_ref || ''} ${(b.tags || []).join(' ')}`).includes(qs));
   list = [...list].sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.deadline || '9').localeCompare(b.deadline || '9'));
-  const stats = [['brouillon', 'Brouillons'], ['envoye', 'Envoyés aux créas'], ['en_cours', 'En création'], ['relecture', 'À valider']];
+  const stats = [['brouillon', 'Brouillons', 'slate', 'edit'], ['envoye', 'Envoyés aux créas', 'blue', 'send'], ['en_cours', 'En création', 'coral', 'palette'], ['relecture', 'À valider', 'amber', 'check']];
   const toValidate = mine.filter((b) => b.status === 'relecture').length;
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Espace commercial</p>
-          <h1>{greeting(me.full_name)}</h1>
+          <h1>Mes briefs</h1>
           <p className="sub">{toValidate ? `${toValidate} livraison${toValidate > 1 ? 's' : ''} à valider. ` : 'Rien à valider pour le moment. '}On prépare un nouveau brief ?</p>
         </div>
-        <Btn kind="dark" arrow onClick={() => go('new')}>Nouveau brief</Btn>
       </div>
-      <UneStrip />
 
       <UpcomingOrals briefs={mine} />
 
       <div className="stats">
-        {stats.map(([k, label]) => (
-          <button key={k} type="button" className={`stat ${k === 'relecture' && toValidate ? 'hot' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(filter === k ? null : k)}>
-            <b className="num">{mine.filter((b) => b.status === k).length}</b><span>{label}</span>
+        {stats.map(([k, label, color, icon]) => (
+          <button key={k} type="button" className={`stat c-${color} ${k === 'relecture' && toValidate ? 'hot' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(filter === k ? null : k)}>
+            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num">{mine.filter((b) => b.status === k).length}</b><span>{label}</span>
           </button>
         ))}
       </div>

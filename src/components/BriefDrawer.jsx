@@ -8,7 +8,6 @@ import { downloadProjectReport } from '../lib/report.js';
 import { briefAsText, canTakeBriefs, dossierLabel, fmtDateTime, fmtMinutes, fmtOral, isDone, todayISO } from '../lib/utils.js';
 import FolderTree, { FileLink, isImage } from './FolderTree.jsx';
 import { Composer, MessageList } from './Messages.jsx';
-import { OralTag } from './Planning.jsx';
 import { ProjectTimer } from './Sidebar.jsx';
 import { Avatar, Btn, Chips as ChipPicker, Due, Icon, Modal, StatusPill, TypeTags } from './ui.jsx';
 
@@ -65,6 +64,7 @@ function OralCard({ b, isOwner, isAssignee, isAdmin }) {
   const [f, setF] = useState({ date: b.oral_at?.slice(0, 10) || todayISO(), time: b.oral_at?.slice(11, 16) || '10:00', place: b.oral_place || ORAL_PLACES[0] });
   if (b.status === 'brouillon') return null;
   const mins = b.oral_at ? Math.round((new Date(b.oral_at).getTime() - Date.now()) / 60000) : null;
+  if (b.oral_done_at) return <p className="oral-chip"><Icon name="check" size={13} /> Brief oral fait <span className="faint">· {fmtOral(b)}</span></p>;
   return (
     <div className={`oral-card ${b.oral_done_at ? 'done' : mins !== null && mins <= 60 ? 'soon' : ''}`}>
       <span className="oc-ic"><Icon name="mic" size={18} /></span>
@@ -91,6 +91,7 @@ function OralCard({ b, isOwner, isAssignee, isAdmin }) {
 function Tasks({ b, canEdit, isOwner }) {
   const { people, run, celebrate } = useApp();
   const [form, setForm] = useState(null);
+  const [showDone, setShowDone] = useState(false);
   const tasks = b.tasks || [];
   const doneN = tasks.filter((t) => t.done_at).length;
   const act = (action, payload, ok) => run(() => api.briefAction(b.id, action, payload), ok);
@@ -117,8 +118,9 @@ function Tasks({ b, canEdit, isOwner }) {
           </div>
         </div>
       )}
+      {doneN > 0 && doneN === tasks.length && !showDone && <p className="all-done"><Icon name="check" size={14} /> Toutes les tâches sont faites.</p>}
       <div className="tasks">
-        {tasks.map((t) => {
+        {tasks.filter((t) => showDone || !t.done_at).map((t) => {
           const media = CAMPAIGN_MEDIA.find((m) => m.key === t.media);
           return (
             <div key={t.id} className={`task ${t.done_at ? 'done' : ''}`}>
@@ -130,14 +132,15 @@ function Tasks({ b, canEdit, isOwner }) {
                 <span className="task-title">{media && <Icon name={media.icon} size={13} />} {t.title}
                   {t.origin !== 'brief' && <span className={`pill t-${TASK_ORIGIN[t.origin]?.tone}`}>{TASK_ORIGIN[t.origin]?.label}</span>}</span>
                 {t.detail && <span className="small muted task-detail">{t.detail}</span>}
-                <span className="small faint">{t.assignee_id ? people(t.assignee_id)?.full_name : 'Toute l’équipe'}{t.done_at ? ` · terminée le ${fmtDateTime(t.done_at)}${t.done_by ? ` par ${people(t.done_by)?.full_name?.split(' ')[0]}` : ''}` : ''}</span>
+                {(t.assignee_id || t.done_at) && <span className="small faint">{t.assignee_id ? people(t.assignee_id)?.full_name : ''}{t.assignee_id && t.done_at ? ' · ' : ''}{t.done_at ? `terminée le ${fmtDateTime(t.done_at)}${t.done_by ? ` par ${people(t.done_by)?.full_name?.split(' ')[0]}` : ''}` : ''}</span>}
               </div>
-              {!t.done_at && t.deadline && <Due date={t.deadline} />}
+              {!t.done_at && t.deadline && t.deadline.slice(0, 10) !== (b.deadline || '').slice(0, 10) && <Due date={t.deadline} />}
               {canEdit && !t.done_at && <Btn small kind={t.done_at ? 'ghost' : ''} onClick={() => act('task_done', { task_id: t.id }, 'Tâche terminée').then((ok) => ok && finishedAll(t) && celebrate('Toutes les tâches sont faites ! Le projet peut être clôturé.', 'succes', true))}>Terminé</Btn>}
               {isOwner && t.origin !== 'brief' && !t.done_at && <button type="button" className="x" aria-label={`Retirer « ${t.title} »`} onClick={() => act('task_delete', { task_id: t.id }, 'Tâche retirée')}><Icon name="x" size={14} /></button>}
             </div>
           );
         })}
+        {doneN > 0 && <button type="button" className="linkish small" onClick={() => setShowDone(!showDone)}>{showDone ? 'Masquer les tâches terminées' : `Voir les ${doneN} tâche${doneN > 1 ? 's' : ''} terminée${doneN > 1 ? 's' : ''}`}</button>}
         {!tasks.length && <p className="small faint">Les tâches apparaissent à l’envoi du brief (une par livrable ou par pièce de campagne). Ajoutez ici les demandes du client en cours de route.</p>}
       </div>
     </div>
@@ -168,10 +171,10 @@ function Timeline({ b }) {
   const { people } = useApp();
   const [all, setAll] = useState(false);
   const list = [...(b.timeline || [])].reverse();
-  const shown = all ? list : list.slice(0, 8);
+  const shown = all ? list : list.slice(0, 4);
   return (
     <div className="section">
-      <h3>Timeline du projet</h3>
+      <h3>Historique</h3>
       <ol className="timeline">
         {shown.map((e) => {
           const [label, icon] = TIMELINE[e.action] || [e.action, 'spark'];
@@ -184,7 +187,7 @@ function Timeline({ b }) {
           );
         })}
       </ol>
-      {list.length > 8 && <button type="button" className="linkish small" onClick={() => setAll(!all)}>{all ? 'Voir moins' : `Voir les ${list.length} événements`}</button>}
+      {list.length > 4 && <button type="button" className="linkish small" onClick={() => setAll(!all)}>{all ? 'Voir moins' : `Voir tout l’historique (${list.length})`}</button>}
     </div>
   );
 }
@@ -211,7 +214,6 @@ export default function BriefDrawer({ id, onClose }) {
   const creaView = isAssignee && !isOwner;
   const jpeg = b.files.filter((f) => f.folder === 'jpeg');
   const messages = data.messages.filter((m) => m.channel === `brief:${b.id}`);
-  const totalTime = (b.time_summary || []).reduce((s, t) => s + (t.minutes || 0), 0);
   const act = (action, ok, payload) => run(() => api.briefAction(b.id, action, payload), ok);
   const openTasks = (b.tasks || []).filter((t) => !t.done_at).length;
   const ctx = { clientName, people };
@@ -296,11 +298,9 @@ export default function BriefDrawer({ id, onClose }) {
           <h2 style={{ fontSize: '1.5rem', fontWeight: 400 }}>{b.project_name}</h2>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <StatusPill status={b.status} role={creaView ? 'crea' : 'com'} />
-            <OralTag b={b} />
             {b.priority === 'urgente' && !isDone(b) && <span className="pill t-warn">Urgent</span>}
             {b.version > 1 && <span className="tag">V{b.version}</span>}
             <TypeTags types={b.types} kind={b.kind} />
-            {totalTime > 0 && <span className="tag" title="Temps passé sur ce projet, toute l’équipe"><Icon name="clock" size={12} /> {fmtMinutes(totalTime)}</span>}
             <span style={{ marginLeft: 'auto' }}><Due date={b.deadline} done={isDone(b)} /></span>
           </div>
           <div className="d-tabs" role="tablist">

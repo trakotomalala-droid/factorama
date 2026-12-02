@@ -1110,3 +1110,45 @@ a.post-img { text-decoration: none; }
 .pl-legend .pl-away.sample { margin: 0; align-self: auto; }
 @media (max-width: 860px) { .pl2 { --pl-who: 104px; } .pl-who .avatar { display: none; } .pl-load .n { display: none; } }
 :root[data-theme='dark'] .pl-bar { --bgc: color-mix(in srgb, var(--c) 26%, #1f1d20); color: #fff; }
+
+/* Menu v1.8 : une couleur et un picto par rubrique, regroupés, « Nouveau brief » bien visible */
+.nav-cta { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 16px; padding: 12px 14px; background: var(--pink); color: #fff; font-weight: 600; font-size: 14.5px; box-shadow: 0 10px 24px rgba(233, 71, 63, .32); transition: transform .15s, box-shadow .15s; }
+.nav-cta:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(233, 71, 63, .4); }
+.nav-cta.on { background: var(--ink); box-shadow: none; }
+.nav { gap: 2px; overflow-y: auto; min-height: 0; }
+.nav-group { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); font-weight: 600; padding: 12px 12px 4px; }
+.nav button { padding: 7px 10px; gap: 11px; color: var(--ink); font-weight: 500; font-size: 14px; }
+.nav button .ni { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--nc-soft); color: var(--nc); transition: background .15s, color .15s; }
+.nav button[aria-current='page'] { background: var(--surface); color: var(--ink); box-shadow: 0 4px 14px rgba(60, 30, 30, .08), inset 3px 0 0 var(--nc); }
+.nav button[aria-current='page'] .ni { background: var(--nc); color: #fff; }
+.nav button[aria-current='page'] .count { background: var(--pink); color: #fff; }
+.nav button:hover .ni { transform: scale(1.06); }
+.c-coral { --nc: #E9473F; --nc-soft: #FDE3E1; } .c-blue { --nc: #3B6FD8; --nc-soft: #E2EAFB; } .c-indigo { --nc: #5B5BD6; --nc-soft: #E7E7FB; }
+.c-amber { --nc: #C67B12; --nc-soft: #FBEBCF; } .c-violet { --nc: #7A4FD1; --nc-soft: #ECE4FA; } .c-green { --nc: #2E9A62; --nc-soft: #DDF3E6; }
+.c-teal { --nc: #138A8A; --nc-soft: #D8F1F0; } .c-rose { --nc: #C93C7E; --nc-soft: #F9E0EC; } .c-slate { --nc: #56606E; --nc-soft: #E6E9ED; } .c-ink { --nc: #1C1A1D; --nc-soft: #ECE8E8; }
+:root[data-theme='dark'] .nav button { color: var(--ink); }
+:root[data-theme='dark'] .nav button .ni { background: color-mix(in srgb, var(--nc) 22%, transparent); }
+:root[data-theme='dark'] .nav button[aria-current='page'] { background: var(--sunk); }
+@media (max-width: 860px) {
+  .nav-group { display: none; }
+  .nav-cta { order: 2; padding: 9px 14px; font-size: 13.5px; }
+  .nav button { padding: 6px 10px 6px 6px; }
+  .nav button .ni { width: 28px; height: 28px; }
+}
+
+/* ---------- Tableaux de travail v1.8 : couleurs et pictos par étape ---------- */
+.col { border-top: 4px solid var(--nc, var(--line)); }
+.col-head h3 { display: flex; align-items: center; gap: 8px; }
+.col-ic, .stat .stat-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--nc-soft); color: var(--nc); flex: none; }
+.col-head .count { background: var(--nc-soft); color: var(--nc); font-weight: 700; padding: 2px 9px; border-radius: 99px; font-size: 12.5px; }
+.col .kcard { border-left: 3px solid var(--nc); }
+.col .kcard.urgent { border-left-color: var(--pink-deep, #E9473F); }
+.stat { position: relative; padding-top: 16px; }
+.stat .stat-ic { width: 32px; height: 32px; border-radius: 10px; margin-bottom: 6px; color: var(--nc); font-size: inherit; }
+.stat[class*='c-'] { border-bottom: 3px solid var(--nc); }
+.stat[aria-pressed='true'] { border-color: var(--nc); box-shadow: 0 0 0 2px var(--nc-soft), var(--shadow); }
+:root[data-theme='dark'] .col-ic, :root[data-theme='dark'] .stat .stat-ic, :root[data-theme='dark'] .col-head .count { background: color-mix(in srgb, var(--nc) 22%, transparent); }
+/* Fiche projet allégée v1.8 */
+.oral-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: #2E9A62; background: #DDF3E6; padding: 5px 12px; border-radius: 99px; align-self: flex-start; }
+.all-done { display: flex; align-items: center; gap: 8px; margin: 0; color: #2E9A62; font-weight: 500; font-size: 14px; }
+:root[data-theme='dark'] .oral-chip { background: rgba(46, 154, 98, .2); color: #7fd6a6; }
