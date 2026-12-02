@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
-import { LEAVE_KINDS } from '../lib/constants.js';
+import { LEAVE_KINDS, STATUS } from '../lib/constants.js';
 import { daysUntil, fmtDate, fmtOral, isActive, leaveToday, localISO, todayISO } from '../lib/utils.js';
 import { Avatar, Icon } from './ui.jsx';
 
@@ -59,52 +59,137 @@ function dayItems(data, userId, day) {
   return items.sort((x, y) => rank[x.kind] - rank[y.kind] || (x.kind === 'oral' ? x.b.oral_at.localeCompare(y.b.oral_at) : 0));
 }
 
-/** Petit calendrier des créas : deadlines, briefs oraux et absences sur 2 semaines. */
-export function PlanningCalendar({ users, highlight = [], days = 14, title = 'Planning des créas' }) {
-  const { data, open } = useApp();
-  const [offset, setOffset] = useState(0);
-  const list = useMemo(() => Array.from({ length: days }, (_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + offset + i); return localISO(d); }), [days, offset]);
+/* ---------- Planning des créas, façon « planning d'équipe » (une ligne par créa, des barres de projets) ---------- */
+// Une couleur par client : le même projet a la même couleur chez tous les créas.
+const HUES = ['coral', 'blue', 'green', 'violet', 'amber', 'teal', 'rose', 'slate'];
+const hueOf = (id) => HUES[[...String(id || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
+const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return localISO(d); };
+const mondayOf = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return localISO(d); };
+const short = (iso) => fmtDate(iso, { day: 'numeric', month: 'short' });
+
+/** Ce que fait un créa sur la période : projets (barres), briefs oraux, tâches datées, absences. */
+function rowItems(data, userId, from, to, today) {
+  const items = [];
+  const col = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${from}T12:00:00`)) / 864e5);
+  const last = col(to);
+  for (const b of data.briefs) {
+    if (!b.assignees.includes(userId) || b.status === 'brouillon' || b.status === 'termine') continue;
+    const begin = (b.sent_at || b.created_at || today).slice(0, 10);
+    const late = b.deadline && b.deadline < today && b.status !== 'livre';
+    const end = late ? today : b.deadline || to;
+    if (end >= from && begin <= to) {
+      const s = Math.max(0, col(begin)); const e = Math.min(last, col(end));
+      items.push({ type: 'bar', b, s, e, cutL: begin < from, cutR: end > to || !b.deadline, late, done: b.status === 'livre', len: e - s + 1 });
+    }
+    if (b.oral_at && !b.oral_done_at) { const d = b.oral_at.slice(0, 10); if (d >= from && d <= to) items.push({ type: 'oral', b, s: col(d), e: col(d), len: 1 }); }
+    for (const t of b.tasks || []) {
+      if (t.done_at || !t.deadline || t.deadline === b.deadline || (t.assignee_id && t.assignee_id !== userId)) continue;
+      if (t.deadline >= from && t.deadline <= to) {
+        // Les tâches d'un même jour sont regroupées en une seule pastille.
+        const same = items.find((x) => x.type === 'task' && x.s === col(t.deadline));
+        if (same) same.tasks.push({ t, b }); else items.push({ type: 'task', b, tasks: [{ t, b }], s: col(t.deadline), e: col(t.deadline), len: 1 });
+      }
+    }
+  }
+  // Rangement en couloirs : les barres longues d'abord, puis les petits repères là où il reste de la place.
+  items.sort((x, y) => (x.type === 'bar' ? 0 : 1) - (y.type === 'bar' ? 0 : 1) || x.s - y.s || y.len - x.len);
+  const lanes = [];
+  for (const it of items) {
+    let l = lanes.findIndex((used) => used.every(([a, z]) => it.e < a || it.s > z));
+    if (l < 0) { lanes.push([]); l = lanes.length - 1; }
+    lanes[l].push([it.s, it.e]); it.lane = l;
+  }
+  const away = data.leaves.filter((x) => x.user_id === userId && x.end_date >= from && x.start_date <= to)
+    .map((x) => ({ x, s: Math.max(0, col(x.start_date)), e: Math.min(last, col(x.end_date)) }));
+  return { items, lanes: Math.max(1, lanes.length), away };
+}
+
+/** Le planning des créas : qui fait quoi, jusqu'à quand, qui est absent. Clic sur une barre = la fiche projet. */
+export function PlanningCalendar({ users, highlight = [], title = 'Planning des créas' }) {
+  const { data, open, clientName } = useApp();
   const today = todayISO();
+  const [week, setWeek] = useState(0);
+  const [days, setDays] = useState(7); // 1 semaine (lisible) ou 2 semaines (vue d'ensemble)
+  const from = useMemo(() => addDays(mondayOf(today), week * 7), [today, week]);
+  const to = addDays(from, days - 1);
+  const list = useMemo(() => Array.from({ length: days }, (_, i) => addDays(from, i)), [from, days]);
+  const cols = list.map((d) => ([0, 6].includes(new Date(`${d}T12:00:00`).getDay()) ? 'minmax(22px, .45fr)' : 'minmax(46px, 1fr)')).join(' ');
+  const grid = { gridTemplateColumns: `var(--pl-who) ${cols}` };
+  const tip = (it) => {
+    const b = it.b; const c = clientName(b.client_id);
+    if (it.type === 'oral') return `Brief oral · ${b.project_name}\n${fmtOral(b.oral_at)}${b.oral_place ? ` · ${b.oral_place}` : ''}`;
+    if (it.type === 'task') return `${it.tasks.length > 1 ? `${it.tasks.length} tâches` : 'Tâche'} pour le ${short(it.tasks[0].t.deadline)}\n${it.tasks.map((x) => `• ${x.t.title} (${x.b.project_name})`).join('\n')}`;
+    return `${b.project_name} · ${c}\n${STATUS[b.status]?.com || ''}${b.deadline ? ` · deadline ${fmtDate(b.deadline, { weekday: 'long', day: 'numeric', month: 'long' })}` : ' · sans deadline'}${it.late ? ' · EN RETARD' : ''}${b.priority === 'urgente' ? ' · urgent' : ''}\nCliquez pour ouvrir la fiche`;
+  };
   return (
-    <div className="planning">
-      <div className="spread"><b className="small">{title}</b>
+    <div className="planning pl2">
+      <div className="spread" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <span className="stack" style={{ gap: 0 }}><b>{title}</b><span className="small muted">Du {fmtDate(from, { weekday: 'long', day: 'numeric', month: 'long' })} au {fmtDate(to, { day: 'numeric', month: 'long' })}</span></span>
         <span className="row" style={{ gap: 4 }}>
-          <button type="button" className="icon-btn sm" aria-label="Jours précédents" disabled={offset <= 0} onClick={() => setOffset(Math.max(0, offset - 7))}><Icon name="back" size={13} /></button>
-          <button type="button" className="icon-btn sm" aria-label="Jours suivants" onClick={() => setOffset(offset + 7)}><Icon name="arrow" size={13} /></button>
+          <button type="button" className="icon-btn sm" aria-label="Semaine précédente" onClick={() => setWeek(week - 1)}><Icon name="back" size={13} /></button>
+          <span className="pl-zoom" role="group" aria-label="Durée affichée">
+            <button type="button" aria-pressed={days === 7} onClick={() => setDays(7)}>1 semaine</button>
+            <button type="button" aria-pressed={days === 14} onClick={() => setDays(14)}>2 semaines</button>
+          </span>
+          {week !== 0 && <button type="button" className="btn ghost sm" onClick={() => setWeek(0)}>Aujourd’hui</button>}
+          <button type="button" className="icon-btn sm" aria-label="Semaine suivante" onClick={() => setWeek(week + 1)}><Icon name="arrow" size={13} /></button>
         </span>
       </div>
-      <div className="table-wrap">
-        <table className="cal plan">
-          <thead><tr><th />{list.map((d) => { const dt = new Date(`${d}T12:00:00`); const we = [0, 6].includes(dt.getDay()); return <th key={d} className={`${we ? 'we' : ''} ${d === today ? 'today' : ''}`}><span>{dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span>{dt.getDate()}</th>; })}</tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id} className={highlight.includes(u.id) ? 'hl' : ''}>
-                <th><span className="row" style={{ gap: 6 }}><Avatar person={u} small /> {u.full_name.split(' ')[0]}</span></th>
-                {list.map((d) => {
+      <div className="pl-scroll">
+        <div className={`pl-grid d${days}`}>
+          <div className="pl-head" style={grid}>
+            <span className="pl-who-h small muted">Créa · charge</span>
+            {list.map((d) => {
+              const dt = new Date(`${d}T12:00:00`); const we = [0, 6].includes(dt.getDay());
+              return <span key={d} className={`pl-day ${we ? 'we' : ''} ${d === today ? 'today' : ''} ${d < today ? 'past' : ''}`}><i>{dt.toLocaleDateString('fr-FR', { weekday: we ? 'narrow' : 'short' }).replace('.', '')}</i><b>{dt.getDate()}</b>{d === today && <em>auj.</em>}</span>;
+            })}
+          </div>
+          {users.map((u) => {
+            const r = rowItems(data, u.id, from, to, today);
+            const l = creaLoad(data, u.id);
+            const off = leaveToday(data.leaves, u.id);
+            return (
+              <div key={u.id} className={`pl-row ${highlight.includes(u.id) ? 'hl' : ''}`} style={{ ...grid, gridTemplateRows: `repeat(${r.lanes}, var(--pl-lane))` }}>
+                <div className="pl-who" style={{ gridRow: '1 / -1' }}>
+                  <Avatar person={u} small presence={off ? 'conge' : u.presence} />
+                  <span className="pl-who-t">
+                    <b>{u.full_name.split(' ')[0]}{highlight.includes(u.id) && <span className="pl-chosen"> · choisi(e)</span>}</b>
+                    <span className={`pl-load t-${off ? 'crit' : l.level.tone}`}><i style={{ width: `${off ? 100 : l.level.pct}%` }} />{off ? LEAVE_KINDS[off.kind] : <>{l.level.label}<span className="n"> · {l.active.length} projet{l.active.length > 1 ? 's' : ''}</span></>}</span>
+                  </span>
+                </div>
+                {list.map((d, i) => {
                   const we = [0, 6].includes(new Date(`${d}T12:00:00`).getDay());
-                  const lv = data.leaves.find((x) => x.user_id === u.id && x.start_date <= d && x.end_date >= d);
-                  const items = dayItems(data, u.id, d);
+                  return <span key={d} className={`pl-bg ${we ? 'we' : ''} ${d === today ? 'today' : ''} ${d < today ? 'past' : ''}`} style={{ gridColumn: i + 2, gridRow: '1 / -1' }} />;
+                })}
+                {r.away.map(({ x, s: a, e: z }) => (
+                  <span key={x.id} className="pl-away" style={{ gridColumn: `${a + 2} / ${z + 3}`, gridRow: '1 / -1' }} title={`${LEAVE_KINDS[x.kind]} du ${short(x.start_date)} au ${short(x.end_date)}${x.note ? ` · ${x.note}` : ''}`}>
+                    <span>{LEAVE_KINDS[x.kind]}</span>
+                  </span>
+                ))}
+                {r.items.map((it, k) => {
+                  const pos = { gridColumn: `${it.s + 2} / ${it.e + 3}`, gridRow: it.lane + 1 };
+                  if (it.type === 'oral') return <button key={k} type="button" className="pl-chip oral" style={pos} title={tip(it)} aria-label={tip(it)} onClick={() => open(it.b.id)}><Icon name="mic" size={10} /><span>{String(Number(it.b.oral_at.slice(11, 13)))} h{it.b.oral_at.slice(14, 16) !== '00' ? ` ${it.b.oral_at.slice(14, 16)}` : ''}</span></button>;
+                  if (it.type === 'task') return <button key={k} type="button" className="pl-chip task" style={pos} title={tip(it)} aria-label={tip(it)} onClick={() => open(it.b.id)}><Icon name="check" size={10} /><span>{it.tasks.length > 1 ? `${it.tasks.length} tâches` : it.tasks[0].t.title}</span></button>;
                   return (
-                    <td key={d} className={`${we ? 'we' : ''} ${d === today ? 'today' : ''} ${lv ? 'leave' : ''}`} title={[lv && LEAVE_KINDS[lv.kind], ...items.map((x) => x.label)].filter(Boolean).join('\n')}>
-                      {items.slice(0, 3).map((x, i) => (
-                        <button key={i} type="button" className={`pl-dot k-${x.kind} ${x.b.priority === 'urgente' ? 'urgent' : ''}`} aria-label={x.label} onClick={() => open(x.b.id)}>
-                          {x.kind === 'oral' ? <Icon name="mic" size={10} /> : null}
-                        </button>
-                      ))}
-                      {items.length > 3 && <span className="pl-more">+{items.length - 3}</span>}
-                    </td>
+                    <button key={k} type="button" style={pos} title={tip(it)} aria-label={tip(it)} onClick={() => open(it.b.id)}
+                      className={`pl-bar h-${hueOf(it.b.client_id)} ${it.cutL ? 'cut-l' : ''} ${it.cutR ? 'cut-r' : ''} ${it.late ? 'late' : ''} ${it.done ? 'done' : ''} ${it.b.priority === 'urgente' ? 'urgent' : ''}`}>
+                      {it.b.priority === 'urgente' && <Icon name="bolt" size={11} />}
+                      <span className="t">{it.b.project_name}</span>
+                      {!it.cutR && it.len > 1 && <span className="end" aria-hidden="true">{it.late ? 'en retard' : it.done ? '✓' : <Icon name="flag" size={11} />}</span>}
+                    </button>
                   );
                 })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <div className="legend">
-        <span><i className="pl-dot k-deadline" /> Deadline</span>
-        <span><i className="pl-dot k-oral"><Icon name="mic" size={10} /></i> Brief oral</span>
-        <span><i className="pl-dot k-task" /> Tâche</span>
-        <span><i className="lv k-conge" /> Absence</span>
+      <div className="legend pl-legend">
+        <span><i className="pl-bar h-blue sample" /> Projet, jusqu’à sa deadline <Icon name="flag" size={11} /></span>
+        <span><i className="pl-chip oral sample"><Icon name="mic" size={10} /></i> Brief oral</span>
+        <span><i className="pl-chip task sample"><Icon name="check" size={10} /></i> Tâche datée</span>
+        <span><i className="pl-away sample" /> Absence</span>
+        <span className="faint">Survolez pour le détail, cliquez pour ouvrir.</span>
       </div>
     </div>
   );
