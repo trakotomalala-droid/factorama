@@ -226,9 +226,13 @@ if (fresh) {
   post('news', 'Bienvenue sur FACTORAMA !', 'Briefs, projets, temps, messages : tout est ici, sur le serveur du bureau. Posez vos questions à Brio (en bas à droite).', '', 'mika', 3, 9, { pinned: true });
   post('news', 'On a gagné la campagne de Noël Biscuiterie Mamy 🎄', 'Six pièces, de la TV aux goodies. Bravo à toute l’équipe, on attaque !', '', 'hanta', 1, 11);
   post('event', 'Afterwork de fin d’année', 'Vendredi sur la terrasse, à partir de 18 h. Ramenez votre meilleure playlist.', '', 'fanja', 0, 9, { date: day(-4) });
-  post('pub', 'La pub du jour : un détournement de packaging génial', 'Repéré sur Creapills, parfait pour nos idées de goodies Noël.', 'https://creapills.com', 'rivo', 0, 8);
-  run('INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE kind = ?', U.lalaina, '🔥', 'pub');
-  run('INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE kind = ?', U.andry, '😂', 'pub');
+  // L'actu créa : en vrai, le serveur les lit tout seul sur Creapills toutes les heures (exemples hors ligne pour la démo).
+  const actu = (title, body, hoursAgo) => run("INSERT INTO posts (id, kind, title, body, url, source, guid, created_at) VALUES (?, 'pub', ?, ?, 'https://creapills.com/', 'Creapills', ?, ?)", uid(), title, body, `demo-${title}`, new Date(now.getTime() - hoursAgo * 3600e3).toISOString());
+  actu('Une marque détourne ses emballages en calendrier de l’Avent géant', 'Chaque boîte devient une case à ouvrir en magasin : une idée simple qui transforme le packaging en rendez-vous quotidien avec les clients.', 3);
+  actu('Ce panneau d’affichage change de message selon la météo', 'Pluie, soleil ou vent : l’affiche s’adapte en temps réel avec un ton plein d’humour.', 26);
+  actu('Une campagne radio entièrement chantée par les clients', 'La marque a invité ses clients à enregistrer le jingle : 200 versions diffusées en un mois.', 50);
+  run("INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE guid LIKE 'demo-Une marque%'", U.lalaina, '🔥');
+  run("INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, ? FROM posts WHERE guid LIKE 'demo-Une marque%'", U.andry, '😂');
   run("INSERT INTO post_reactions (post_id, user_id, emoji) SELECT id, ?, '🎉' FROM posts WHERE title LIKE 'On a gagné%'", U.mika);
   // Un badge décerné à la main ce mois-ci
   run('INSERT INTO badges (id, user_id, emoji, label, month, given_by) VALUES (?,?,?,?,?,?)', uid(), U.lalaina, '🧯', 'Pompière de l’urgence', localDay(now).slice(0, 7), U.mika);
@@ -238,6 +242,7 @@ if (fresh) {
     JSON.stringify(D({ types: ['print', 'digital', 'radio'], objectifs: ['Promotion / soldes'], langues: ['Malagasy'], ton: ['Dynamique'], canaux: ['Affichage urbain', 'Radio', 'Facebook'], deliverables: [del('print', 'Affiche 40×60', '400×600 mm', 2), del('digital', 'Post carré', '1080×1080 px', 4), del('radio', 'Spot 30 s', 'audio')], details: { print: { impression: 'Quadri (CMJN)' }, radio: { duree: '30 s' } } })), U.fanja);
 
   setSetting('agency', 'Facto');
+  setSetting('feed_checked_at', ''); setSetting('feed_error', '');
   setSetting('last_daily_report', localDay(now)); // pas de rafale de notifications au démarrage de la démo
   setSetting('last_birthday_day', ''); // l'anniversaire du jour est annoncé dès le lancement
   console.log('\n  Démo FACTORAMA créée. Comptes (mot de passe : demo1234) :');

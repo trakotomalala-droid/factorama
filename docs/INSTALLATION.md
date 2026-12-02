@@ -26,7 +26,7 @@ Pour que l'adresse soit facile à retenir (`http://factorama:8080` plutôt qu'un
 
 ## Étape 3. Copier FACTORAMA sur le serveur
 
-1. Copiez le fichier `factorama-v1.4.zip` sur le serveur (clé USB, e-mail…).
+1. Copiez le fichier `factorama-v1.5.zip` sur le serveur (clé USB, e-mail…).
 2. **Clic droit sur le zip → Propriétés**. En bas, cochez **Débloquer** si la case existe, puis OK.
    (Ça évite les messages d'avertissement de Windows à l'étape suivante.)
 3. Clic droit sur le zip → **Extraire tout…** → tapez `C:\` comme destination → **Extraire**.
@@ -131,6 +131,7 @@ télécharger le programme. Une copie de la base est faite avant chaque mise à 
 - FACTORAMA n'est joignable **que depuis le réseau du bureau**. N'ouvrez jamais le port 8080 sur la box Internet.
 - Un compte par personne ; seul Mika crée les comptes. Mots de passe chiffrés, verrouillage après 8 essais ratés.
 - Aucune ressource externe : polices, images, GIF, tout est sur le serveur.
+- Seule sortie vers Internet : le serveur **lit** le flux public de Creapills une fois par heure (actu créa). Il ne fait que télécharger, rien n'est envoyé. On peut la couper dans **Comptes > L'actu créa automatique**.
 
 ## Réglages avancés (facultatif)
 

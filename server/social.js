@@ -29,9 +29,12 @@ export function dropImage(name) {
 /* ---------- À la une ---------- */
 export function listPosts() {
   const since = new Date(Date.now() - 45 * 864e5).toISOString();
-  const posts = all('SELECT * FROM posts WHERE pinned = 1 OR created_at >= ? OR (event_date IS NOT NULL AND event_date >= ?) ORDER BY pinned DESC, created_at DESC LIMIT 60', since, localDay());
+  const own = all('SELECT * FROM posts WHERE guid IS NULL AND (pinned = 1 OR created_at >= ? OR (event_date IS NOT NULL AND event_date >= ?)) ORDER BY pinned DESC, created_at DESC LIMIT 60', since, localDay());
+  // L'actu créa automatique : seulement les derniers articles, pour ne pas noyer les nouvelles de l'agence.
+  const feed = all('SELECT * FROM posts WHERE guid IS NOT NULL AND hidden = 0 ORDER BY created_at DESC LIMIT 8');
+  const posts = [...own, ...feed].sort((x, y) => (y.pinned - x.pinned) || (y.created_at > x.created_at ? 1 : y.created_at < x.created_at ? -1 : 0));
   const reactions = posts.length ? all(`SELECT post_id, user_id, emoji FROM post_reactions WHERE post_id IN (${posts.map(() => '?').join(',')})`, ...posts.map((p) => p.id)) : [];
-  return posts.map((p) => ({ ...p, pinned: !!p.pinned, reactions: reactions.filter((r) => r.post_id === p.id).map((r) => ({ u: r.user_id, e: r.emoji })) }));
+  return posts.map(({ hidden, ...p }) => ({ ...p, pinned: !!p.pinned, auto: !!p.guid, reactions: reactions.filter((r) => r.post_id === p.id).map((r) => ({ u: r.user_id, e: r.emoji })) }));
 }
 
 /* ---------- Secret Santa ---------- */

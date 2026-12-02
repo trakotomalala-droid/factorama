@@ -209,6 +209,10 @@ addColumn('clients', 'logo_path', 'TEXT');
 addColumn('clients', 'contacts', "TEXT NOT NULL DEFAULT '[]'");
 addColumn('clients', 'address', "TEXT DEFAULT ''");
 addColumn('clients', 'website', "TEXT DEFAULT ''");
+addColumn('posts', 'source', "TEXT DEFAULT ''"); // nom du site pour l'actu créa automatique (ex. Creapills)
+addColumn('posts', 'guid', 'TEXT'); // identifiant de l'article dans le flux : jamais importé deux fois
+addColumn('posts', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // article du flux retiré à la main
+db.exec('CREATE INDEX IF NOT EXISTS posts_guid ON posts(guid)');
 
 // Les briefs démarrent à 1001
 if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='briefs'").get()) {

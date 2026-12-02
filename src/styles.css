@@ -1002,3 +1002,13 @@ a.post-img { text-decoration: none; }
   .pong-invite { right: 16px; bottom: 100px; }
 }
 @media (prefers-reduced-motion: reduce) { .mascot-btn .brio-img, .brio-screen-head, .brio-count, .zzz i { animation: none !important; } }
+
+/* L'actu créa automatique (Creapills) */
+.more-btn { align-self: flex-start; font-size: 15px; padding: 11px 20px; }
+.actu-list h3 { display: flex; align-items: center; gap: 8px; }
+.actu-item { display: flex; gap: 10px; align-items: center; padding: 6px; margin: -6px; border-radius: 12px; color: inherit; text-decoration: none; }
+.actu-item:hover { background: var(--sunk); }
+.actu-item b { display: block; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.actu-item .faint { display: block; margin-top: 2px; }
+.actu-item .pub-thumb { width: 64px; height: 48px; }
+.feed-state { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

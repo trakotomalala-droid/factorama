@@ -49,6 +49,7 @@ export const api = {
   updateUser: (id, b) => patch(`/api/users/${id}`, b),
   resetPassword: (id, password) => post(`/api/users/${id}/password`, { password }),
   updateSettings: (b) => patch('/api/settings', b),
+  refreshFeed: () => post('/api/feed/refresh', {}),
 
   createClient: (b) => post('/api/clients', b),
   updateClient: (id, b) => patch(`/api/clients/${id}`, b),

@@ -12,6 +12,7 @@ import {
   briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName, BRIEF_KINDS, ORAL_RE,
 } from './store.js';
 import { BIRTH_RE, POST_KINDS, IMG_DIR, saveImage, dropImage, listPosts, santaFor, santaDraw, santaCancel, listBadges, birthdayTick, monthKey } from './social.js';
+import { feedTick, feedStatus, DEFAULT_FEED } from './feed.js';
 
 const DIST = path.join(ROOT, 'dist');
 const MIME = {
@@ -121,7 +122,7 @@ function bootstrap(user) {
     templates: all('SELECT * FROM templates WHERE shared = 1 OR created_by = ? ORDER BY name', user.id).map((t) => ({ ...t, data: safeJson(t.data, {}), shared: !!t.shared })),
     gifs: all('SELECT id, name, mime, uploaded_by, created_at FROM gifs ORDER BY created_at DESC'),
     activity: isAdmin ? all('SELECT * FROM activity WHERE created_at >= ? ORDER BY id DESC LIMIT 5000', since) : [],
-    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), ...(isAdmin ? { urls: officeUrls() } : {}) },
+    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), ...(isAdmin ? { urls: officeUrls(), feed: feedStatus() } : {}) },
     posts: listPosts(),
     santa: santaFor(user),
     badges: listBadges(),
@@ -258,7 +259,18 @@ route('PATCH', '/api/settings', async (req, res, { user }) => {
   const b = await readJson(req);
   if (b.report_hour !== undefined) { const h = Number(b.report_hour); if (!(h >= 8 && h <= 22)) throw httpError(400, 'Heure entre 8 et 22'); setSetting('report_hour', h); }
   if (b.agency !== undefined) setSetting('agency', String(b.agency).slice(0, 60));
+  if (b.feed_on !== undefined) setSetting('feed_on', b.feed_on ? '1' : '0');
+  if (b.feed_url !== undefined) {
+    const u = String(b.feed_url || '').trim() || DEFAULT_FEED;
+    if (!/^https?:\/\/[^\s]+$/i.test(u)) throw httpError(400, 'L’adresse du flux doit commencer par http:// ou https://');
+    if (u !== getSetting('feed_url', DEFAULT_FEED)) { setSetting('feed_url', u.slice(0, 500)); setSetting('feed_checked_at', ''); setSetting('feed_error', ''); }
+  }
   return { ok: true };
+});
+route('POST', '/api/feed/refresh', async (req, res, { user }) => {
+  adminOnly(user);
+  const r = await feedTick({ force: true });
+  return { ...r, status: feedStatus() };
 });
 
 /* --- Clients --- */
@@ -346,7 +358,9 @@ route('PATCH', '/api/posts/:id', async (req, res, { user, params }) => {
 route('DELETE', '/api/posts/:id', (req, res, { user, params }) => {
   const p = postOwner(user, params.id);
   dropImage(p.image_path);
-  run('DELETE FROM posts WHERE id = ?', p.id);
+  // Un article de l'actu créa est seulement masqué : sinon il reviendrait à la prochaine lecture du flux.
+  if (p.guid) run('UPDATE posts SET hidden = 1, image_path = NULL, pinned = 0 WHERE id = ?', p.id);
+  else run('DELETE FROM posts WHERE id = ?', p.id);
   if (p.kind === 'santa') santaCancel();
   return { ok: true };
 });
@@ -787,6 +801,10 @@ const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(proce
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
 setInterval(() => { dailyReportTick(); oralTick(); if (birthdayTick()) broadcast(); }, 30000);
+// L'actu créa : lecture du flux Creapills au démarrage puis toutes les heures (sans bloquer le serveur).
+const feedRun = () => feedTick().then((r) => { if (r.added) broadcast(); }).catch((e) => console.error('Actu créa :', e?.message || e));
+setTimeout(feedRun, 8000);
+setInterval(feedRun, 5 * 60 * 1000);
 dailyReportTick();
 oralTick();
 if (birthdayTick()) broadcast();

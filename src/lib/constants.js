@@ -281,7 +281,7 @@ export const ROLE_CHOICES = [['crea', 'Créa'], ['commercial', 'Commercial(e)'],
 export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const POST_KIND = {
   news: { label: 'Actu de l’agence', icon: 'spark' },
-  pub: { label: 'Pub du jour', icon: 'video' },
+  pub: { label: 'Actu créa', icon: 'video' },
   event: { label: 'Événement', icon: 'calendar' },
   santa: { label: 'Secret Santa', icon: 'gift' },
 };

@@ -62,6 +62,39 @@ function ResetForm({ user, onClose }) {
   );
 }
 
+/** L'actu créa automatique : le serveur lit le flux Creapills toutes les heures. */
+function FeedSettings({ feed }) {
+  const { run, toast } = useApp();
+  const [url, setUrl] = useState(feed.url);
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    const r = await run(() => api.refreshFeed());
+    setBusy(false);
+    if (r) toast(r.error ? `Lecture impossible : ${r.error}` : r.added ? `${r.added} nouvel${r.added > 1 ? 's' : ''} article${r.added > 1 ? 's' : ''} ajouté${r.added > 1 ? 's' : ''}` : 'Actu créa à jour : rien de nouveau');
+  };
+  return (
+    <div className="card card-pad stack">
+      <h2>L’actu créa automatique</h2>
+      <p className="small muted">Toutes les heures, le serveur lit le flux public de Creapills et met le dernier article en « Actu créa du jour », avec son image et un bouton « En savoir plus ». Rien n’est envoyé vers l’extérieur. Sans Internet, les derniers articles restent affichés.</p>
+      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={feed.on} onChange={(e) => run(() => api.updateSettings({ feed_on: e.target.checked }), e.target.checked ? 'Actu créa automatique activée' : 'Actu créa automatique en pause')} /> Lire le flux automatiquement</label>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <label htmlFor="feed-url">Adresse du flux</label>
+        <input id="feed-url" className="input sm" style={{ flex: '1 1 260px', maxWidth: 420 }} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://creapills.com/feed/" />
+        <Btn small disabled={url.trim() === feed.url} onClick={() => run(() => api.updateSettings({ feed_url: url }), 'Adresse du flux enregistrée')}>Enregistrer</Btn>
+        <Btn small kind="ghost" disabled={busy} onClick={check}><Icon name="history" size={14} /> {busy ? 'Lecture…' : 'Vérifier maintenant'}</Btn>
+      </div>
+      <p className="small feed-state">
+        {feed.error
+          ? <><span className="pill t-warn">dernière lecture impossible</span><span className="muted">{feed.error}. Les {feed.count} derniers articles restent affichés.</span></>
+          : feed.ok_at
+            ? <><span className="pill t-good">fonctionne</span><span className="muted">Dernière lecture : {fmtDateTime(feed.ok_at)} · {feed.count} article{feed.count > 1 ? 's' : ''} en mémoire</span></>
+            : <span className="muted">Première lecture dans quelques instants.</span>}
+      </p>
+    </div>
+  );
+}
+
 export default function Accounts() {
   const { me, data, run, toast } = useApp();
   const [form, setForm] = useState(null);
@@ -115,6 +148,7 @@ export default function Accounts() {
         </div>
         <p className="small muted">À cette heure, chaque membre reçoit une notification : son rapport de temps du jour est prêt à copier dans Furious.</p>
       </div>
+      {data.settings.feed && <FeedSettings feed={data.settings.feed} />}
       {form?.type === 'new' && <UserForm onClose={() => setForm(null)} />}
       {form?.type === 'edit' && <UserForm user={form.user} onClose={() => setForm(null)} />}
       {form?.type === 'reset' && <ResetForm user={form.user} onClose={() => setForm(null)} />}

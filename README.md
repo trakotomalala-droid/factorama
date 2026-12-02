@@ -6,7 +6,7 @@ Application interne de **briefs créatifs** de l'agence Facto, hébergée sur le
 - **Créas** : tableau et planning personnels, dossier projet créé sur le serveur (`JPEG / MONTAGE / SOURCE`), tâches avec bouton **Terminé**, chrono en pause / reprise par projet.
 - **Direction** (directeur de création et comptes Direction) : pilotage du studio, contrôle de tous les briefs, comptes, rapport mensuel (CSV / PDF), **rapport de fin de projet en PDF**.
 - **Équipe** : chat avec emoji, autocollants Brio et GIF locaux, statuts de présence, congés, **rapport de temps quotidien à 17 h** à copier dans Furious.
-- **À la une** : actus de l'agence, pub du jour, événements, Secret Santa, anniversaires, badges du mois.
+- **À la une** : actus de l'agence, actu créa automatique (flux Creapills lu toutes les heures par le serveur, bouton « En savoir plus »), événements, Secret Santa, anniversaires, badges du mois.
 - **Brio**, la mascotte animée : réagit aux événements, grossit et compte les nouveautés, fait la sieste, et son grand écran (clic droit) propose des raccourcis et un **Pong** contre lui ou entre collègues. Sons générés dans le navigateur.
 
 **Installation au bureau : double-cliquez sur `INSTALLER-FACTORAMA` (Windows) ou `Pour Mac/INSTALLER-FACTORAMA.command`.** Guide pas à pas : [docs/INSTALLATION.md](docs/INSTALLATION.md). Démo : `Lancer-DEMO` (http://localhost:8081).

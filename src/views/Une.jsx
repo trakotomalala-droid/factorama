@@ -48,11 +48,11 @@ function PostCard({ p, hero }) {
   const visual = p.image_path
     ? <><img src={api.imageUrl(p.image_path)} alt="" />{p.kind === 'pub' && p.url && <span className="play" aria-hidden="true"><Icon name="play" size={26} /></span>}</>
     : p.kind === 'pub'
-      ? <span className="pub-poster"><span className="play" aria-hidden="true"><Icon name="play" size={30} /></span><b>{p.title}</b>{domain && <span className="src">{domain}</span>}</span>
+      ? <span className="pub-poster"><span className="play" aria-hidden="true"><Icon name="play" size={30} /></span><b>{p.title}</b>{(p.source || domain) && <span className="src">{p.source || domain}</span>}</span>
       : null;
   return (
     <article className={`card post k-${p.kind} ${p.pinned ? 'pinned' : ''} ${hero ? 'hero' : ''}`}>
-      {hero && <span className="hero-tag"><Icon name="video" size={13} /> La pub du jour</span>}
+      {hero && <span className="hero-tag"><Icon name="video" size={13} /> {p.auto ? 'L’actu créa du jour' : 'La pub du jour'}</span>}
       {visual && (p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener" className="post-img" aria-label={`Regarder : ${p.title}`}>{visual}</a> : <div className="post-img">{visual}</div>)}
       <div className="post-body">
         <div className="spread">
@@ -67,7 +67,9 @@ function PostCard({ p, hero }) {
         {!(p.kind === 'pub' && !p.image_path) && <h3>{p.title}</h3>}
         {p.event_date && <p className="small"><Icon name="calendar" size={13} /> {fmtDate(p.event_date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>}
         {p.body && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{p.body}</p>}
-        {p.url && (p.kind === 'pub'
+        {p.url && (p.auto
+          ? <a className="btn dark more-btn" href={p.url} target="_blank" rel="noreferrer noopener">En savoir plus sur {p.source || domain} <Icon name="arrow" size={14} /></a>
+          : p.kind === 'pub'
           ? <a className="btn dark" href={p.url} target="_blank" rel="noreferrer noopener"><Icon name="play" size={14} /> Regarder la pub{domain ? ` sur ${domain}` : ''}</a>
           : <a className="btn sm" href={p.url} target="_blank" rel="noreferrer noopener"><Icon name="link" size={13} /> Ouvrir {domain || 'le lien'}</a>)}
         <div className="spread">
@@ -78,7 +80,7 @@ function PostCard({ p, hero }) {
               return <button key={e} type="button" className={`react ${on ? 'on' : ''} ${who.length ? '' : 'empty'}`} aria-pressed={on} title={who.map((r) => firstName(people(r.u)?.full_name)).join(', ')} onClick={() => run(() => api.reactPost(p.id, e))}>{e}{who.length > 0 && <span>{who.length}</span>}</button>;
             })}
           </span>
-          <span className="small faint row" style={{ gap: 6 }}>{author && <Avatar person={author} small />}{firstName(author?.full_name)} · {fmtDateTime(p.created_at)}</span>
+          <span className="small faint row" style={{ gap: 6 }}>{author ? <><Avatar person={author} small />{firstName(author.full_name)}</> : p.auto ? <><Icon name="globe" size={13} />{p.source || domain}, automatiquement</> : null} · {fmtDateTime(p.created_at)}</span>
         </div>
       </div>
     </article>
@@ -184,6 +186,22 @@ function Birthdays() {
   );
 }
 
+/** Les derniers articles de l'actu créa, en petit, avec le lien vers l'article. */
+function ActuCrea({ list }) {
+  if (!list.length) return null;
+  return (
+    <div className="card card-pad stack actu-list" style={{ gap: 10 }}>
+      <h3><Icon name="video" size={16} /> L’actu créa</h3>
+      {list.slice(0, 5).map((p) => (
+        <a key={p.id} className="actu-item" href={p.url} target="_blank" rel="noreferrer noopener">
+          <span className="pub-thumb">{p.image_path ? <img src={api.imageUrl(p.image_path)} alt="" /> : null}<Icon name="play" size={14} /></span>
+          <span style={{ minWidth: 0 }}><b className="small">{p.title}</b><span className="small faint">{p.source} · {fmtDate(p.created_at.slice(0, 10), { day: 'numeric', month: 'short' })} · En savoir plus</span></span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 export default function Une() {
   const { me, data } = useApp();
   const [form, setForm] = useState(false);
@@ -191,7 +209,9 @@ export default function Une() {
   const all = (data.posts || []).filter((p) => p.kind !== 'santa' && (!kind || p.kind === kind));
   // La pub du jour la plus récente (moins de 2 jours) passe en tête, en grand.
   const hero = all.find((p) => p.kind === 'pub' && Date.now() - new Date(p.created_at).getTime() < 2 * 864e5);
-  const posts = hero ? [hero, ...all.filter((p) => p !== hero)] : all;
+  // Les autres articles de l'actu créa (lus sur Creapills) vont dans une liste compacte, sauf si on filtre sur l'actu créa.
+  const others = kind === 'pub' ? [] : all.filter((p) => p.auto && p !== hero);
+  const posts = (hero ? [hero, ...all.filter((p) => p !== hero)] : all).filter((p) => !others.includes(p));
   return (
     <div className="page">
       <div className="page-head">
@@ -210,6 +230,7 @@ export default function Une() {
         </div>
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>
           <div className="card card-pad me-badges"><span className="row" style={{ gap: 10 }}><Avatar person={me} big /><span><b>{me.full_name}</b>{(data.badges || []).some((b) => b.user_id === me.id) ? <BadgeRow userId={me.id} max={6} big /> : <span className="small muted">Pas encore de badge ce mois-ci. Ça peut changer vite !</span>}</span></span></div>
+          <ActuCrea list={others} />
           <Birthdays />
           <Santa />
           <Badges />

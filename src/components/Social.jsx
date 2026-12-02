@@ -110,7 +110,8 @@ export function UneStrip() {
   const bdays = data.users.filter((u) => u.active && u.birth_date === md);
   const posts = (data.posts || []).filter((p) => p.kind !== 'santa');
   const pub = posts.find((p) => p.kind === 'pub' && p.created_at.slice(0, 10) >= new Date(Date.now() - 864e5).toISOString().slice(0, 10));
-  const top = [...posts.filter((p) => p.pinned), ...posts.filter((p) => !p.pinned && p !== pub)].filter((p) => p !== pub).slice(0, pub ? 2 : 3);
+  const own = posts.filter((p) => !p.auto);
+  const top = [...own.filter((p) => p.pinned), ...own.filter((p) => !p.pinned)].filter((p) => p !== pub).slice(0, pub ? 2 : 3);
   const santa = data.santa?.participant ? data.santa : null;
   const items = [
     ...bdays.map((u) => (
@@ -122,7 +123,7 @@ export function UneStrip() {
     pub && (
       <button key="pub" type="button" className="une-card pub" onClick={() => go('home')}>
         <span className="pub-thumb">{pub.image_path ? <img src={api.imageUrl(pub.image_path)} alt="" /> : null}<Icon name="play" size={16} /></span>
-        <span><b>Pub du jour</b><span className="small muted">{pub.title}</span></span>
+        <span><b>{pub.auto ? 'L’actu créa du jour' : 'Pub du jour'}</b><span className="small muted">{pub.title}</span></span>
       </button>
     ),
     santa && (
