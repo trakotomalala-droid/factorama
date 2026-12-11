@@ -1,7 +1,7 @@
 {
   "name": "factorama",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "FACTORAMA : application interne de briefs de l'agence Facto, hébergée sur le serveur local du bureau.",
   "license": "MIT",
   "type": "module",
