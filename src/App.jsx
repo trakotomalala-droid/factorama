@@ -5,8 +5,14 @@ import Login, { Setup, ForcePassword } from './views/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Mascot from './components/Mascot.jsx';
 import BriefDrawer from './components/BriefDrawer.jsx';
+import CardView from './components/CardView.jsx';
+import BrioLife from './components/BrioLife.jsx';
+import Trafic from './views/Trafic.jsx';
 import Notifications from './components/Notifications.jsx';
-import { Confetti } from './components/ui.jsx';
+import { Confetti, Skeleton } from './components/ui.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
+import Tour from './components/Tour.jsx';
+import { FloatingTimer } from './components/Sidebar.jsx';
 import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
 import Une from './views/Une.jsx';
@@ -37,7 +43,8 @@ const EMPTY = { users: [], clients: [], briefs: [], messages: [], reads: {}, not
 export const NAV = {
   commercial: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['dash', 'Mes briefs', 'list', 'blue', 'Mon travail'], ['clients', 'Clients', 'users', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
   crea: [['home', 'À la une', 'spark', 'coral', ''], ['board', 'Mon tableau', 'board', 'blue', 'Mon travail'], ['folders', 'Mes dossiers projet', 'folder', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
-  admin: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['pilotage', 'Pilotage', 'gauge', 'blue', 'Le studio'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Le studio'], ['clients', 'Clients', 'users', 'amber', 'Le studio'], ['time', 'Temps de l’équipe', 'clock', 'violet', 'Le studio'], ['report', 'Rapport mensuel', 'chart', 'rose', 'Le studio'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe'], ['accounts', 'Comptes et réglages', 'key', 'slate', 'Direction']],
+  trafic: [['home', 'À la une', 'spark', 'coral', ''], ['trafic', 'Le trafic', 'compass', 'violet', 'Mon travail'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Mon travail'], ['time', 'Temps de l’équipe', 'clock', 'blue', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
+  admin: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['pilotage', 'Pilotage', 'gauge', 'blue', 'Le studio'], ['trafic', 'Le trafic', 'compass', 'violet', 'Le studio'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Le studio'], ['clients', 'Clients', 'users', 'amber', 'Le studio'], ['time', 'Temps de l’équipe', 'clock', 'violet', 'Le studio'], ['report', 'Rapport mensuel', 'chart', 'rose', 'Le studio'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe'], ['accounts', 'Comptes et réglages', 'key', 'slate', 'Direction']],
 };
 
 
@@ -48,11 +55,13 @@ export default function App() {
   const [seed, setSeed] = useState(null);
   const [navTick, setNavTick] = useState(0);
   const [openId, setOpenId] = useState(null);
+  const [cardId, setCardId] = useState(null);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState(null);
   const [event, setEvent] = useState(null);
   const [confetti, setConfetti] = useState(0);
   const [offline, setOffline] = useState(false);
+  const [tour, setTour] = useState(false);
   const toastTimer = useRef();
   const me = data.me;
   const prefs = me?.prefs || {};
@@ -90,6 +99,20 @@ export default function App() {
     setView((v) => v || prefs.home || NAV[me.role][0][0]);
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // La visite guidée de la v2.0 : une seule fois par personne, au premier passage.
+  useEffect(() => {
+    if (phase !== 'app' || !me || prefs.tour_v20) return undefined;
+    // On attend que la fête d'anniversaire éventuelle soit fermée avant de commencer.
+    let t;
+    const tryStart = () => { if (document.querySelector('.party')) t = setTimeout(tryStart, 1500); else setTour(true); };
+    t = setTimeout(tryStart, 1200);
+    return () => clearTimeout(t);
+  }, [phase, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const endTour = useCallback(() => {
+    setTour(false);
+    if (!data.me?.prefs?.tour_v20) api.updateMe({ prefs: { tour_v19: true, tour_v20: true } }).then(reload).catch(() => {});
+  }, [data.me, reload]);
+
   // Thème et densité choisis dans « Mon espace ».
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme === 'sombre' ? 'dark' : 'light';
@@ -124,8 +147,15 @@ export default function App() {
 
   const ctx = useMemo(() => ({
     me, data, people, clientName, reload, view, prefs,
-    go: (v, s = null) => { setSeed(s); setView(v); setNavTick((n) => n + 1); setOpenId(null); setShowNotifs(false); window.scrollTo({ top: 0 }); },
-    open: (id) => { setOpenId(id); setShowNotifs(false); },
+    go: (v, s = null) => { setSeed(s); setView(v); setNavTick((n) => n + 1); setOpenId(null); setCardId(null); setShowNotifs(false); window.scrollTo({ top: 0 }); },
+    /** Ouvre un projet : sa carte (v2.0), ou la fiche pour un brouillon. */
+    open: (id) => {
+      const b = data.briefs.find((x) => x.id === id);
+      setShowNotifs(false);
+      if (!b || b.status === 'brouillon') { setCardId(null); setOpenId(id); } else { setOpenId(null); setCardId(id); }
+    },
+    /** La fiche complète d'un projet (brief général, fichiers, timeline, rapport PDF). */
+    openFiche: (id) => { setOpenId(id); setShowNotifs(false); },
     toast: showToast,
     celebrate: (text, mood = 'succes', party = false) => {
       setEvent({ text, mood, at: Date.now() });
@@ -139,9 +169,16 @@ export default function App() {
     },
     signOut: async () => { try { await api.logout(); } catch { /* déjà déconnecté */ } setData(EMPTY); setView(null); setOpenId(null); setPhase('login'); },
     toggleNotifs: () => setShowNotifs((s) => !s),
-  }), [me, data, people, clientName, reload, view, prefs, showToast]);
+    startTour: () => { setOpenId(null); setCardId(null); setShowNotifs(false); setTour(true); },
+    cardId,
+  }), [me, data, people, clientName, reload, view, prefs, showToast, cardId]);
 
-  if (phase === 'loading') return <div className="login-wrap"><p className="muted">Chargement…</p></div>;
+  if (phase === 'loading') return (
+    <div className="shell" aria-busy="true" aria-label="Chargement de FACTORAMA">
+      <aside className="side skel-side"><Skeleton lines={7} /></aside>
+      <main className="main"><div className="page"><div className="skel-title" /><div className="card card-pad"><Skeleton lines={5} /></div><div className="card card-pad"><Skeleton lines={4} /></div></div></main>
+    </div>
+  );
   if (phase === 'offline') return (
     <div className="login-wrap"><div className="glass login-card" style={{ maxWidth: 460 }}>
       <img src="./brio/brio-erreur.svg" alt="" width="160" style={{ alignSelf: 'center' }} />
@@ -159,7 +196,7 @@ export default function App() {
     dash: <ComDashboard />, new: <NewBrief seed={seed} tick={navTick} key={JSON.stringify(seed)} />, clients: <Clients />,
     board: <CreaBoard />, folders: <Folders />,
     chat: <Chat seed={seed} />, time: <TimeView seed={seed} />, team: <Team />, me: <Profile />,
-    pilotage: <Pilotage />, home: <Une />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
+    pilotage: <Pilotage />, trafic: <Trafic />, home: <Une />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
   };
   const allowed = [...NAV[me.role].map((x) => x[0]), 'me'];
   const current = allowed.includes(view) ? view : NAV[me.role][0][0];
@@ -170,15 +207,20 @@ export default function App() {
         <Sidebar view={current} />
         <main className="main" id="main">
           {offline && <div className="offline-bar" role="alert">Connexion au serveur perdue. Nouvelle tentative en cours…</div>}
-          {pages[current]}
+          <div className="view-anim" key={current}>{pages[current]}</div>
         </main>
       </div>
       {showNotifs && <Notifications onClose={() => setShowNotifs(false)} />}
+      {cardId && <CardView key={cardId} id={cardId} onClose={() => setCardId(null)} />}
       {openId && <BriefDrawer id={openId} onClose={() => setOpenId(null)} />}
       {prefs.brio !== false && <Mascot view={current} event={event} shift={!!openId} />}
+      <BrioLife />
       {confetti > 0 && <Confetti key={confetti} />}
       <BirthdayParty key={me.id} />
       <PongHub />
+      {openId && !cardId && <FloatingTimer />}
+      <CommandPalette />
+      {tour && <Tour onDone={endTour} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </Ctx.Provider>
   );

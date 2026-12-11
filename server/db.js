@@ -214,6 +214,61 @@ addColumn('posts', 'guid', 'TEXT'); // identifiant de l'article dans le flux : j
 addColumn('posts', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // article du flux retiré à la main
 db.exec('CREATE INDEX IF NOT EXISTS posts_guid ON posts(guid)');
 
+/* ---------- v2.0 : cartes projet, tâches suivies, responsable trafic, journées ---------- */
+// Le rôle « trafic » n'existait pas : SQLite ne sait pas modifier une contrainte, on reconstruit la table des comptes
+// (les autres tables gardent leurs liens, le nom « users » ne change pas).
+const usersSql = () => db.prepare("SELECT sql FROM sqlite_master WHERE name = 'users'").get()?.sql || '';
+if (!/'trafic'/.test(usersSql())) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    const old = usersSql();
+    db.exec(old.replace('CREATE TABLE users', 'CREATE TABLE users_v2').replace("role IN ('commercial','crea','admin')", "role IN ('commercial','crea','admin','trafic')"));
+    db.exec('INSERT INTO users_v2 SELECT * FROM users');
+    db.exec('DROP TABLE users');
+    db.exec('ALTER TABLE users_v2 RENAME TO users');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON'); }
+}
+addColumn('users', 'duty', "TEXT NOT NULL DEFAULT ''"); // fonction dans la boucle d'un projet : directeur, dc, da
+addColumn('briefs', 'dispatch_at', 'TEXT'); // quand la responsable trafic a confirmé qui fait le travail
+// Les briefs envoyés avant la v2.0 étaient déjà attribués : on ne les remet pas « à attribuer ».
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'v20_dispatch'").get()) {
+  db.exec("UPDATE briefs SET dispatch_at = COALESCE(sent_at, created_at) WHERE status != 'brouillon' AND dispatch_at IS NULL");
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('v20_dispatch', '1')").run();
+}
+addColumn('tasks', 'rev', 'INTEGER NOT NULL DEFAULT 0'); // nombre de modifications demandées sur la tâche
+addColumn('tasks', 'modif_note', "TEXT DEFAULT ''"); // la dernière modification demandée
+addColumn('tasks', 'delivery_dir', "TEXT DEFAULT ''"); // dossier de livraison sur le serveur (relatif aux dossiers projet)
+addColumn('tasks', 'comment', "TEXT DEFAULT ''"); // commentaire du créa à la livraison
+addColumn('tasks', 'validated_at', 'TEXT');
+addColumn('tasks', 'kind', "TEXT NOT NULL DEFAULT 'tache'"); // tache | tournage
+addColumn('tasks', 'shoot_start', 'TEXT');
+addColumn('tasks', 'shoot_end', 'TEXT');
+addColumn('tasks', 'shoot_state', "TEXT DEFAULT ''"); // '' | en_cours | fini : le tournage compté automatiquement
+addColumn('time_entries', 'task_id', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS task_events (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  brief_id INTEGER NOT NULL,
+  user_id TEXT,
+  kind TEXT NOT NULL,
+  body TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS task_events_task ON task_events(task_id, created_at);
+CREATE TABLE IF NOT EXISTS workdays (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  ended_at TEXT,
+  alerts TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, day)
+);
+`);
+
 // Les briefs démarrent à 1001
 if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='briefs'").get()) {
   db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('briefs', 1000)").run();

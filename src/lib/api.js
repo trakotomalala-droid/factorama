@@ -88,7 +88,18 @@ export const api = {
   markAllNotifsRead: () => post('/api/notifications/read', { all: true }),
 
   startTimer: (b) => post('/api/time/start', b),
-  stopTimer: () => post('/api/time/stop'),
+  stopTimer: (b) => post('/api/time/stop', b || {}),
+  /** Pause auto quand la page se ferme : la requête part même si l'onglet disparaît. */
+  stopTimerBeacon: (taskId) => fetch('/api/time/stop', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'x-factorama': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ task_id: taskId }) }).catch(() => {}),
+  endDay: () => post('/api/day/end'),
+  resumeDay: () => post('/api/day/resume'),
+
+  listDir: (p) => get(`/api/fs?path=${encodeURIComponent(p || '')}`),
+  makeDir: (p, name) => post('/api/fs/mkdir', { path: p, name }),
+  fsFileUrl: (p, inline) => `/api/fs/file?path=${encodeURIComponent(p)}${inline ? '&inline=1' : ''}`,
+  taskFiles: (id) => get(`/api/tasks/${id}/files`),
+  uploadTaskFile: (id, file) => upload(`/api/tasks/${id}/files?name=${encodeURIComponent(file.name)}`, file),
+  taskEvents: (id) => get(`/api/tasks/${id}/events`),
   addTime: (b) => post('/api/time', b),
   updateTime: (id, b) => patch(`/api/time/${id}`, b),
   deleteTime: (id) => del(`/api/time/${id}`),

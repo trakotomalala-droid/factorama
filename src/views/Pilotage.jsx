@@ -5,7 +5,7 @@ import { useNow } from '../components/Sidebar.jsx';
 import { ACTION_LABEL } from '../lib/activity.js';
 import { UpcomingOrals } from './ComDashboard.jsx';
 import { daysUntil, entryMinutes, fmtDate, fmtDateTime, fmtMinutes, leaveToday, localISO, todayISO } from '../lib/utils.js';
-import { Avatar, Due, Icon, PresencePill, StatusPill } from '../components/ui.jsx';
+import { Avatar, Due, Icon, NumberTicker, PresencePill, Sparkline, StatusPill } from '../components/ui.jsx';
 
 export { ACTION_LABEL };
 
@@ -65,6 +65,14 @@ export default function Pilotage() {
   const creas = users.filter((u) => u.role === 'crea');
   const monthStart = today.slice(0, 7);
 
+  // Tendance des 7 derniers jours (de J-6 à aujourd'hui) pour les cartes qui ont un historique.
+  const last7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - 6 + i); return localISO(d); });
+  const createdTrend = last7.map((day) => data.briefs.filter((b) => b.created_at && localISO(new Date(b.created_at)) === day).length);
+  const timeTrend = last7.map((day) => data.time.filter((t) => t.day === day).reduce((x, t) => x + entryMinutes(t, now), 0));
+  const trend = {
+    'Briefs actifs': [createdTrend, `Briefs créés ces 7 derniers jours : ${createdTrend.join(', ')}`, `${createdTrend.reduce((a, b) => a + b, 0)} créés en 7 j`],
+    'Temps saisi aujourd’hui': [timeTrend, `Temps saisi ces 7 derniers jours (minutes) : ${timeTrend.join(', ')}`, '7 derniers jours'],
+  };
   const stats = [
     ['Briefs actifs', active.length, null, () => go('briefs', { status: 'actifs' }), 'blue', 'layers'],
     ['En retard', late.length, late.length ? 'crit' : null, () => go('briefs', { status: 'retard' }), 'coral', 'flag'],
@@ -86,7 +94,8 @@ export default function Pilotage() {
       <div className="stats six">
         {stats.map(([label, v, tone, fn, color, icon]) => (
           <button key={label} type="button" className={`stat c-${color} ${tone === 'crit' ? 'hot' : ''}`} onClick={fn || undefined} disabled={!fn}>
-            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num">{v}</b><span>{label}</span>
+            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num"><NumberTicker value={v} /></b><span>{label}</span>
+            {trend[label] && <span className="stat-trend"><Sparkline values={trend[label][0]} label={trend[label][1]} /><small>{trend[label][2]}</small></span>}
           </button>
         ))}
       </div>

@@ -10,6 +10,7 @@ import { db, all, one, run, tx, getSetting, setSetting } from './db.js';
 import {
   uid, nowIso, localDay, publicUser, hashPassword, checkPassword, getBrief, serializeBrief, pickBriefData,
   briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName, BRIEF_KINDS, ORAL_RE,
+  loopOf, deliveryDir, listDir, cleanRel, taskEvent, stopTimersOnTask,
 } from './store.js';
 import { BIRTH_RE, POST_KINDS, IMG_DIR, saveImage, dropImage, listPosts, santaFor, santaDraw, santaCancel, listBadges, birthdayTick, monthKey } from './social.js';
 import { feedTick, feedStatus, DEFAULT_FEED } from './feed.js';
@@ -115,19 +116,35 @@ function bootstrap(user) {
     messages,
     reads,
     notifications: all('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 80', user.id).map((n) => ({ ...n, read: !!n.read })),
-    time: isAdmin
+    time: isAdmin || user.role === 'trafic'
       ? all('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC, started_at DESC', since)
       : all('SELECT * FROM time_entries WHERE user_id = ? AND day >= ? ORDER BY day DESC, started_at DESC', user.id, since),
     leaves: all('SELECT * FROM leaves WHERE end_date >= ? ORDER BY start_date', since),
     templates: all('SELECT * FROM templates WHERE shared = 1 OR created_by = ? ORDER BY name', user.id).map((t) => ({ ...t, data: safeJson(t.data, {}), shared: !!t.shared })),
     gifs: all('SELECT id, name, mime, uploaded_by, created_at FROM gifs ORDER BY created_at DESC'),
     activity: isAdmin ? all('SELECT * FROM activity WHERE created_at >= ? ORDER BY id DESC LIMIT 5000', since) : [],
-    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), ...(isAdmin ? { urls: officeUrls(), feed: feedStatus() } : {}) },
+    settings: { report_hour: reportHour(), agency: getSetting('agency', 'Facto'), hours: workHours(), projects_share: projectsShare(), ...(isAdmin ? { urls: officeUrls(), feed: feedStatus() } : {}) },
+    // La journée (chrono de présence) : la mienne, et toute l'équipe pour la direction et le trafic.
+    workdays: isAdmin || user.role === 'trafic'
+      ? all('SELECT * FROM workdays WHERE day >= ?', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10))
+      : all('SELECT * FROM workdays WHERE user_id = ? AND day >= ?', user.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)),
+    online: onlineIds(),
     posts: listPosts(),
     santa: santaFor(user),
     badges: listBadges(),
     server_time: nowIso(),
   };
+}
+
+/* ---------- Horaires de l'agence et journées ---------- */
+const DEFAULT_HOURS = { start: '08:30', lunch: '12:30', back: '13:30', end: '17:30' };
+export const workHours = () => ({ ...DEFAULT_HOURS, ...safeJson(getSetting('work_hours', '{}'), {}) });
+/** Chemin des dossiers projet tel que l'équipe le voit (ex. \\FACTORAMA\Projets), pour « Copier le chemin ». */
+const projectsShare = () => getSetting('projects_share', '') || config.projectsShare || config.projectsDir;
+/** Marque la présence du jour : premier signe de vie = début de journée. */
+function touchDay(userId) {
+  const day = localDay(); const now = nowIso();
+  run('INSERT INTO workdays (user_id, day, first_at, last_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET last_at = excluded.last_at', userId, day, now, now);
 }
 
 /* ---------- Routes ---------- */
@@ -186,7 +203,7 @@ route('PATCH', '/api/me', async (req, res, { user }) => {
 });
 route('POST', '/api/me/presence', async (req, res, { user }) => {
   const b = await readJson(req);
-  if (!['travail', 'pause', 'reunion', 'absent', 'conge', 'teletravail', 'autre'].includes(b.presence)) throw httpError(400, 'Statut inconnu');
+  if (!['travail', 'pause', 'reunion', 'absent', 'conge', 'teletravail', 'tournage', 'autre'].includes(b.presence)) throw httpError(400, 'Statut inconnu');
   run('UPDATE users SET presence = ?, presence_note = ?, presence_at = ? WHERE id = ?', b.presence, String(b.note || '').slice(0, 80), nowIso(), user.id);
   return { ok: true };
 });
@@ -218,17 +235,18 @@ route('GET', '/api/avatars/:file', (req, res, { params }) => {
 
 /* --- Comptes (directeur de création) --- */
 const adminOnly = (user) => { if (user.role !== 'admin') throw httpError(403, 'Réservé à la direction'); };
+const cleanDuty = (v) => (v === undefined ? undefined : ['', 'directeur', 'dc', 'da'].includes(v) ? v : '');
 const cleanBirth = (v) => { if (v === undefined) return undefined; if (v && !BIRTH_RE.test(v)) throw httpError(400, 'Date d’anniversaire invalide (jour et mois)'); return v || ''; };
 route('POST', '/api/users', async (req, res, { user }) => {
   adminOnly(user);
   const b = await readJson(req);
   if (!b.full_name?.trim() || !b.email?.trim()) throw httpError(400, 'Nom et e-mail requis');
-  if (!['commercial', 'crea', 'admin'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
+  if (!['commercial', 'crea', 'admin', 'trafic'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
   if (String(b.password || '').length < 8) throw httpError(400, 'Mot de passe provisoire : 8 caractères minimum');
   if (one('SELECT 1 FROM users WHERE email = ?', b.email.trim())) throw httpError(400, 'Cette adresse e-mail est déjà utilisée');
   const id = uid();
-  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, must_change_password, birth_date, takes_briefs) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
-    id, b.email.trim(), b.full_name.trim(), b.role, b.job_title || '', hashPassword(b.password), cleanBirth(b.birth_date) || '', b.takes_briefs === false ? 0 : 1);
+  run('INSERT INTO users (id, email, full_name, role, job_title, password_hash, must_change_password, birth_date, takes_briefs, duty) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
+    id, b.email.trim(), b.full_name.trim(), b.role, b.job_title || '', hashPassword(b.password), cleanBirth(b.birth_date) || '', b.takes_briefs === false ? 0 : 1, cleanDuty(b.duty) ?? '');
   logActivity(user.id, null, 'compte_cree', b.full_name);
   return { id };
 });
@@ -237,11 +255,11 @@ route('PATCH', '/api/users/:id', async (req, res, { user, params }) => {
   const b = await readJson(req);
   const u = one('SELECT * FROM users WHERE id = ?', params.id); if (!u) throw httpError(404, 'Compte introuvable');
   if (u.id === user.id && (b.role && b.role !== 'admin' || b.active === false)) throw httpError(400, 'Vous ne pouvez pas retirer vos propres droits administrateur');
-  if (b.role && !['commercial', 'crea', 'admin'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
+  if (b.role && !['commercial', 'crea', 'admin', 'trafic'].includes(b.role)) throw httpError(400, 'Rôle inconnu');
   const birth = cleanBirth(b.birth_date);
-  run('UPDATE users SET full_name = ?, role = ?, job_title = ?, active = ?, birth_date = ?, takes_briefs = ? WHERE id = ?',
+  run('UPDATE users SET full_name = ?, role = ?, job_title = ?, active = ?, birth_date = ?, takes_briefs = ?, duty = ? WHERE id = ?',
     b.full_name ?? u.full_name, b.role ?? u.role, b.job_title ?? u.job_title, b.active === undefined ? u.active : (b.active ? 1 : 0),
-    birth ?? u.birth_date ?? '', b.takes_briefs === undefined ? u.takes_briefs : (b.takes_briefs ? 1 : 0), u.id);
+    birth ?? u.birth_date ?? '', b.takes_briefs === undefined ? u.takes_briefs : (b.takes_briefs ? 1 : 0), cleanDuty(b.duty) ?? u.duty ?? '', u.id);
   if (b.active === false) run('DELETE FROM sessions WHERE user_id = ?', u.id);
   logActivity(user.id, null, 'compte_modifie', u.full_name);
   return { ok: true };
@@ -260,6 +278,13 @@ route('PATCH', '/api/settings', async (req, res, { user }) => {
   if (b.report_hour !== undefined) { const h = Number(b.report_hour); if (!(h >= 8 && h <= 22)) throw httpError(400, 'Heure entre 8 et 22'); setSetting('report_hour', h); }
   if (b.agency !== undefined) setSetting('agency', String(b.agency).slice(0, 60));
   if (b.feed_on !== undefined) setSetting('feed_on', b.feed_on ? '1' : '0');
+  if (b.hours !== undefined) {
+    const h = b.hours || {};
+    const ok = ['start', 'lunch', 'back', 'end'].every((k) => /^\d{2}:\d{2}$/.test(h[k] || '')) && h.start < h.lunch && h.lunch <= h.back && h.back < h.end;
+    if (!ok) throw httpError(400, 'Horaires invalides (arrivée < pause < reprise < départ)');
+    setSetting('work_hours', JSON.stringify({ start: h.start, lunch: h.lunch, back: h.back, end: h.end }));
+  }
+  if (b.projects_share !== undefined) setSetting('projects_share', String(b.projects_share || '').trim().slice(0, 300));
   if (b.feed_url !== undefined) {
     const u = String(b.feed_url || '').trim() || DEFAULT_FEED;
     if (!/^https?:\/\/[^\s]+$/i.test(u)) throw httpError(400, 'L’adresse du flux doit commencer par http:// ou https://');
@@ -504,7 +529,7 @@ route('POST', '/api/messages', async (req, res, { user }) => {
   const preview = body.trim() ? body.slice(0, 90) : 'a envoyé un GIF';
   if (channel.startsWith('brief:')) {
     const bid = Number(channel.slice(6)); const br = one('SELECT * FROM briefs WHERE id = ?', bid);
-    if (br) notify([br.created_by, ...all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', bid).map((r) => r.user_id)].filter((u) => u !== user.id), bid, 'message', `${user.full_name} : ${preview}`);
+    if (br) notify(loopOf(serializeBrief(br)).filter((u) => u !== user.id), bid, 'message', `${user.full_name} : ${preview}`);
   } else if (channel.startsWith('dm:')) {
     notify(channel.split(':').slice(1).filter((u) => u !== user.id), null, 'dm', `${user.full_name} : ${preview}`, channel);
   }
@@ -573,13 +598,99 @@ function stopRunning(userId) {
 route('POST', '/api/time/start', async (req, res, { user }) => {
   const b = await readJson(req);
   if (b.brief_id && !one('SELECT 1 FROM briefs WHERE id = ?', b.brief_id)) throw httpError(400, 'Brief introuvable');
+  const task = b.task_id ? one('SELECT * FROM tasks WHERE id = ?', b.task_id) : null;
+  if (b.task_id && (!task || task.brief_id !== Number(b.brief_id))) throw httpError(400, 'Tâche introuvable');
+  // Déjà en route sur cette tâche : rien à faire (la carte rouverte relance le chrono sans doublon).
+  const cur = one('SELECT * FROM time_entries WHERE user_id = ? AND ended_at IS NULL AND started_at IS NOT NULL', user.id);
+  if (cur && task && cur.task_id === task.id) return { id: cur.id, silent: true };
   stopRunning(user.id);
   const id = uid();
-  run("INSERT INTO time_entries (id, user_id, brief_id, activity, note, day, started_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'chrono')",
-    id, user.id, b.brief_id || null, b.activity || 'Création graphique', b.note || '', localDay(), nowIso());
+  run("INSERT INTO time_entries (id, user_id, brief_id, activity, note, day, started_at, source, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    id, user.id, b.brief_id || null, b.activity || (task?.kind === 'tournage' ? 'Tournage' : 'Création graphique'), b.note || (task ? task.title : ''), localDay(), nowIso(), task?.kind === 'tournage' ? 'tournage' : 'chrono', task?.id || null);
+  if (task && !one('SELECT 1 FROM task_events WHERE task_id = ? AND kind = ?', task.id, 'demarree')) taskEvent(task, user.id, 'demarree', `Démarrée par ${user.full_name}`);
+  // Premier chrono sur un projet envoyé : le projet démarre (dossier créé sur le serveur).
+  const br = b.brief_id && one('SELECT * FROM briefs WHERE id = ?', b.brief_id);
+  if (br?.status === 'envoye' && one('SELECT 1 FROM brief_assignees WHERE brief_id = ? AND user_id = ?', br.id, user.id)) {
+    try { briefAction(user, br.id, 'start'); } catch (e) { console.error('Démarrage auto :', e.message); }
+  }
+  touchDay(user.id);
   return { id };
 });
-route('POST', '/api/time/stop', (req, res, { user }) => ({ id: stopRunning(user.id) }));
+route('POST', '/api/time/stop', async (req, res, { user }) => {
+  const b = await readJson(req);
+  // « Pause auto » envoyée par une carte qu'on ferme : on n'arrête que le chrono de cette tâche (jamais un tournage).
+  const cur = one('SELECT * FROM time_entries WHERE user_id = ? AND ended_at IS NULL AND started_at IS NOT NULL', user.id);
+  if (b.task_id && (!cur || cur.task_id !== b.task_id || cur.source === 'tournage')) return { id: null, silent: true };
+  return { id: stopRunning(user.id) };
+});
+
+/* --- La journée : chrono de présence, fin de journée --- */
+route('POST', '/api/day/end', (req, res, { user }) => {
+  stopRunning(user.id);
+  touchDay(user.id);
+  run('UPDATE workdays SET ended_at = ? WHERE user_id = ? AND day = ?', nowIso(), user.id, localDay());
+  return { ok: true };
+});
+route('POST', '/api/day/resume', (req, res, { user }) => {
+  run('UPDATE workdays SET ended_at = NULL WHERE user_id = ? AND day = ?', user.id, localDay());
+  return { ok: true };
+});
+
+/* --- Dossiers du serveur : choisir un dossier de livraison, déposer le fichier final --- */
+const fsReader = (user) => { if (!user) throw httpError(401, 'Session expirée'); };
+route('GET', '/api/fs', (req, res, { user, query }) => {
+  fsReader(user);
+  const rel = cleanRel(query.get('path'));
+  return { path: rel, ...listDir(rel), share: projectsShare() };
+});
+route('POST', '/api/fs/mkdir', async (req, res, { user }) => {
+  if (user.role === 'crea') throw httpError(403, 'Les dossiers de livraison sont créés par les commerciaux');
+  const b = await readJson(req);
+  const parent = cleanRel(b.path);
+  const name = safeName(b.name).trim();
+  if (!name || name === '_') throw httpError(400, 'Donnez un nom au dossier');
+  const rel = path.join(parent, name);
+  fs.mkdirSync(absPath(rel), { recursive: true });
+  return { path: rel, silent: true };
+});
+route('GET', '/api/fs/file', (req, res, { query }) => {
+  const rel = cleanRel(query.get('path'));
+  const p = absPath(rel);
+  if (!rel || !fs.existsSync(p) || !fs.statSync(p).isFile()) throw httpError(404, 'Fichier introuvable');
+  const inline = query.get('inline') === '1';
+  res.writeHead(200, {
+    ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Content-Length': fs.statSync(p).size,
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(path.basename(p))}`, 'Cache-Control': 'private, no-store',
+  });
+  fs.createReadStream(p).pipe(res);
+  return null;
+});
+const taskOf = (id) => {
+  const t = one('SELECT * FROM tasks WHERE id = ?', id); if (!t) throw httpError(404, 'Tâche introuvable');
+  const b = getBrief(t.brief_id); return { t, b };
+};
+route('GET', '/api/tasks/:id/files', (req, res, { user, params }) => {
+  const { t, b } = taskOf(params.id);
+  const dir = deliveryDir(t, b, user.id);
+  return { path: dir, share: projectsShare(), ...listDir(dir) };
+});
+route('POST', '/api/tasks/:id/files', async (req, res, { user, params, query }) => {
+  const { t, b } = taskOf(params.id);
+  if (!b.assignees.includes(user.id) && b.created_by !== user.id && user.role !== 'admin') throw httpError(403, 'Seuls les créas du projet déposent ici');
+  const dir = absPath(deliveryDir(t, b, user.id));
+  const buf = await readBody(req, config.maxUploadMb * 1024 * 1024);
+  const name = safeName(query.get('name'));
+  let target = path.join(dir, name);
+  const ext = path.extname(name); const stem = name.slice(0, name.length - ext.length);
+  for (let i = 2; fs.existsSync(target); i++) target = path.join(dir, `${stem} (${i})${ext}`);
+  fs.writeFileSync(target, buf);
+  taskEvent(t, user.id, 'fichier', `Fichier déposé : ${path.basename(target)}`);
+  return { name: path.basename(target) };
+});
+route('GET', '/api/tasks/:id/events', (req, res, { params }) => {
+  const { t } = taskOf(params.id);
+  return { events: all('SELECT * FROM task_events WHERE task_id = ? ORDER BY created_at', t.id) };
+});
 route('POST', '/api/time', async (req, res, { user }) => {
   const b = await readJson(req);
   const minutes = Math.round(Number(b.minutes));
@@ -646,6 +757,7 @@ route('GET', '/api/events', (req, res, { user }) => {
   res.write('retry: 3000\n\n');
   res.userId = user.id;
   streams.add(res);
+  touchDay(user.id);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
   req.on('close', () => { clearInterval(ping); streams.delete(res); });
   return null;
@@ -698,7 +810,7 @@ function dailyReportTick() {
   const now = new Date();
   const today = localDay(now);
   // Chrono oublié la veille : on l'arrête à 20 h le jour même (modifiable ensuite dans « Mon temps »).
-  for (const t of all('SELECT * FROM time_entries WHERE ended_at IS NULL AND started_at IS NOT NULL AND day < ?', today)) {
+  for (const t of all("SELECT * FROM time_entries WHERE ended_at IS NULL AND started_at IS NOT NULL AND day < ? AND source != 'tournage'", today)) {
     const start = new Date(t.started_at); const end = new Date(start); end.setHours(20, 0, 0, 0);
     if (end <= start) end.setTime(start.getTime() + 60000);
     run("UPDATE time_entries SET ended_at = ?, minutes = ?, note = TRIM(note || ' (chrono arrêté automatiquement)') WHERE id = ?", end.toISOString(), Math.max(1, Math.round((end - start) / 60000)), t.id);
@@ -730,6 +842,66 @@ function oralTick() {
     notify([...team, b.created_by], b.id, 'oral', `Brief oral ${when} : « ${b.project_name} »${b.oral_place ? `, ${b.oral_place}` : ''}`);
     run('UPDATE briefs SET oral_reminded = 1 WHERE id = ?', b.id);
     changed = true;
+  }
+  if (changed) broadcast();
+}
+
+/* ---------- Journées : présence, dépassements d'horaires, tournages ---------- */
+const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const addMin = (t, n) => { const [h, m] = t.split(':').map(Number); const x = h * 60 + m + n; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+function dayTick() {
+  const now = new Date(); const day = localDay(now); const t = hm(now);
+  const H = workHours();
+  const weekend = [0, 6].includes(now.getDay());
+  const busy = new Set([...onlineIds(), ...all('SELECT user_id FROM time_entries WHERE ended_at IS NULL AND started_at IS NOT NULL').map((r) => r.user_id)]);
+  const bosses = all("SELECT id FROM users WHERE role = 'admin' AND active = 1").map((r) => r.id);
+  let changed = false;
+  for (const uidv of busy) {
+    const w = one('SELECT * FROM workdays WHERE user_id = ? AND day = ?', uidv, day);
+    if (!w || w.ended_at) { if (onlineIds().includes(uidv) && !w) touchDay(uidv); continue; }
+    run('UPDATE workdays SET last_at = ? WHERE user_id = ? AND day = ?', nowIso(), uidv, day);
+    const alerts = new Set(String(w.alerts || '').split(',').filter(Boolean));
+    const name = userName(uidv);
+    const since = new Date(w.first_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    // La direction est prévenue quand quelqu'un dépasse les horaires (15 min de marge) ou travaille le week-end.
+    let msg = null; let key = null;
+    if (weekend) { key = 'weekend'; msg = `${name} travaille ce week-end (depuis ${since}).`; }
+    else if (t >= addMin(H.end, 15)) { key = 'tard'; msg = `${name} travaille encore après ${H.end.replace(':', ' h ')} (présent(e) depuis ${since}).`; }
+    else if (t < addMin(H.start, -30)) { key = 'tot'; msg = `${name} a commencé très tôt, à ${since}.`; }
+    if (key && !alerts.has(key)) {
+      alerts.add(key);
+      run('UPDATE workdays SET alerts = ? WHERE user_id = ? AND day = ?', [...alerts].join(','), uidv, day);
+      notify(bosses.filter((b) => b !== uidv), null, 'overtime', msg, 'time');
+      changed = true;
+    }
+  }
+  // Tournages planifiés : le temps est compté même si personne n'a l'application sur le terrain.
+  const stamp = `${day}T${t}`;
+  for (const tk of all("SELECT t.*, b.project_name FROM tasks t JOIN briefs b ON b.id = t.brief_id WHERE t.kind = 'tournage' AND t.shoot_start IS NOT NULL AND t.done_at IS NULL AND COALESCE(t.shoot_state, '') != 'fini' AND b.status NOT IN ('brouillon', 'termine')")) {
+    const crew = tk.assignee_id ? [tk.assignee_id] : all('SELECT user_id FROM brief_assignees WHERE brief_id = ?', tk.brief_id).map((r) => r.user_id);
+    if (!tk.shoot_state && tk.shoot_start <= stamp && (!tk.shoot_end || stamp < tk.shoot_end)) {
+      for (const u of crew) {
+        if (one("SELECT 1 FROM time_entries WHERE user_id = ? AND task_id = ? AND ended_at IS NULL", u, tk.id)) continue;
+        stopRunning(u);
+        run("INSERT INTO time_entries (id, user_id, brief_id, activity, note, day, started_at, source, task_id) VALUES (?, ?, ?, 'Tournage', ?, ?, ?, 'tournage', ?)", uid(), u, tk.brief_id, tk.title, day, new Date(`${tk.shoot_start}:00`).toISOString(), tk.id);
+        run("UPDATE users SET presence = 'tournage', presence_note = ?, presence_at = ? WHERE id = ?", tk.project_name.slice(0, 80), nowIso(), u);
+        touchDay(u);
+      }
+      run("UPDATE tasks SET shoot_state = 'en_cours' WHERE id = ?", tk.id);
+      taskEvent(tk, null, 'tournage', 'Tournage commencé : le temps est compté automatiquement');
+      notify(crew, tk.brief_id, 'tournage', `🎬 Tournage « ${tk.title} » : votre temps est compté automatiquement. Bon tournage !`);
+      changed = true;
+    } else if (tk.shoot_state === 'en_cours' && tk.shoot_end && stamp >= tk.shoot_end) {
+      const end = new Date(`${tk.shoot_end}:00`);
+      for (const r of all("SELECT * FROM time_entries WHERE task_id = ? AND source = 'tournage' AND ended_at IS NULL", tk.id)) {
+        run('UPDATE time_entries SET ended_at = ?, minutes = ? WHERE id = ?', end.toISOString(), Math.max(1, Math.round((end - new Date(r.started_at)) / 60000)), r.id);
+        run("UPDATE users SET presence = 'travail', presence_note = '' WHERE id = ? AND presence = 'tournage'", r.user_id);
+      }
+      run("UPDATE tasks SET shoot_state = 'fini' WHERE id = ?", tk.id);
+      taskEvent(tk, null, 'tournage', 'Fin du tournage prévue : temps arrêté (corrigeable dans « Mon temps »)');
+      notify(crew, tk.brief_id, 'tournage', `Fin du tournage « ${tk.title} » : temps enregistré jusqu’à ${tk.shoot_end.slice(11).replace(':', ' h ')}. Rentré plus tard ? Corrigez dans « Mon temps ».`, 'time');
+      changed = true;
+    }
   }
   if (changed) broadcast();
 }
@@ -802,7 +974,7 @@ process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 
 const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* déjà parti */ } process.exit(0); };
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
-setInterval(() => { dailyReportTick(); oralTick(); if (birthdayTick()) broadcast(); }, 30000);
+setInterval(() => { dailyReportTick(); oralTick(); dayTick(); if (birthdayTick()) broadcast(); }, 30000);
 // L'actu créa : lecture du flux Creapills au démarrage puis toutes les heures (sans bloquer le serveur).
 const feedRun = () => feedTick().then((r) => { if (r.added) broadcast(); }).catch((e) => console.error('Actu créa :', e?.message || e));
 setTimeout(feedRun, 8000);

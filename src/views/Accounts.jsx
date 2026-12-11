@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { copyText } from '../lib/browser.js';
-import { MONTHS, PRESENCE, ROLE_CHOICES } from '../lib/constants.js';
+import { DUTIES, MONTHS, PRESENCE, ROLE_CHOICES } from '../lib/constants.js';
 import { fmtBirth, fmtDateTime } from '../lib/utils.js';
 import { Avatar, Btn, Field, Icon, Modal } from '../components/ui.jsx';
 
@@ -10,10 +10,10 @@ const genPw = () => `facto-${Math.random().toString(36).slice(2, 6)}${Math.floor
 
 function UserForm({ user, onClose }) {
   const { run } = useApp();
-  const [f, setF] = useState(user ? { ...user, birth_date: user.birth_date || '', takes_briefs: user.takes_briefs !== 0 } : { full_name: '', email: '', role: 'crea', job_title: '', password: genPw(), birth_date: '', takes_briefs: true });
+  const [f, setF] = useState(user ? { ...user, birth_date: user.birth_date || '', takes_briefs: user.takes_briefs !== 0, duty: user.duty || '' } : { full_name: '', email: '', role: 'crea', job_title: '', password: genPw(), birth_date: '', takes_briefs: true, duty: '' });
   const [created, setCreated] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = () => run(() => (user ? api.updateUser(user.id, { full_name: f.full_name, role: f.role, job_title: f.job_title, birth_date: f.birth_date, takes_briefs: f.takes_briefs }) : api.createUser(f)), user ? 'Compte modifié' : 'Compte créé').then((ok) => ok && (user ? onClose() : setCreated(true)));
+  const save = () => run(() => (user ? api.updateUser(user.id, { full_name: f.full_name, role: f.role, job_title: f.job_title, birth_date: f.birth_date, takes_briefs: f.takes_briefs, duty: f.duty }) : api.createUser(f)), user ? 'Compte modifié' : 'Compte créé').then((ok) => ok && (user ? onClose() : setCreated(true)));
   if (created) return <Credentials title="Compte créé" name={f.full_name} email={f.email} password={f.password} onClose={onClose} />;
   return (
     <Modal title={user ? `Modifier ${user.full_name}` : 'Nouveau compte'} onClose={onClose}>
@@ -21,6 +21,7 @@ function UserForm({ user, onClose }) {
         <Field label="Prénom et nom" required htmlFor="u-n"><input id="u-n" className="input" autoFocus value={f.full_name} onChange={set('full_name')} /></Field>
         <Field label="E-mail (identifiant)" required htmlFor="u-e"><input id="u-e" className="input" type="email" value={f.email} onChange={set('email')} disabled={!!user} /></Field>
         <Field label="Rôle" htmlFor="u-r"><select id="u-r" className="input" value={f.role} onChange={set('role')}>{ROLE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Place dans la boucle des projets" htmlFor="u-du" hint="Directeur, DC et DA sont ajoutés d’office aux projets (le DA est choisi par le commercial)."><select id="u-du" className="input" value={f.duty} onChange={set('duty')}>{Object.entries(DUTIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Fonction" htmlFor="u-j"><input id="u-j" className="input" value={f.job_title} onChange={set('job_title')} placeholder="Ex. Graphiste, Chargée de clientèle" /></Field>
         <Field label="Anniversaire" required={!user} hint="Jour et mois : Brio le fêtera à sa connexion.">
           <span className="row" style={{ gap: 6 }}>
@@ -99,7 +100,7 @@ export default function Accounts() {
   const { me, data, run, toast } = useApp();
   const [form, setForm] = useState(null);
   const [hour, setHour] = useState(data.settings.report_hour || 17);
-  const groups = [['admin', 'Direction (mêmes droits que le directeur de création)'], ['commercial', 'Commerciaux'], ['crea', 'Créas']];
+  const groups = [['admin', 'Direction (mêmes droits que le directeur de création)'], ['commercial', 'Commerciaux'], ['trafic', 'Responsable trafic'], ['crea', 'Créas']];
 
   return (
     <div className="page">
@@ -115,7 +116,7 @@ export default function Accounts() {
             <tbody>{data.users.filter((u) => u.role === role).map((u) => (
               <tr key={u.id} className={u.active ? '' : 'inactive'}>
                 <td><span className="row" style={{ gap: 8 }}><Avatar person={u} small presence={u.active ? u.presence : undefined} /> <b>{u.full_name}</b>{!u.active && <span className="pill t-neutral">désactivé</span>}{u.must_change_password && u.active && <span className="pill t-warn">mot de passe provisoire</span>}</span></td>
-                <td className="small">{u.email}</td><td className="small">{u.job_title}{u.role === 'admin' && u.takes_briefs === 0 ? ' · ne reçoit pas de briefs' : ''}</td><td className="small">{fmtBirth(u.birth_date) || <span className="faint">—</span>}</td><td className="small">{PRESENCE[u.presence]?.label}</td><td className="small faint">{fmtDateTime(u.created_at)}</td>
+                <td className="small">{u.email}</td><td className="small">{u.job_title}{u.duty ? ` · ${DUTIES[u.duty].split(' (')[0].replace(/^Directeur \/ Directrice$/, 'Direction')}` : ''}{u.role === 'admin' && u.takes_briefs === 0 ? ' · ne reçoit pas de briefs' : ''}</td><td className="small">{fmtBirth(u.birth_date) || <span className="faint">—</span>}</td><td className="small">{PRESENCE[u.presence]?.label}</td><td className="small faint">{fmtDateTime(u.created_at)}</td>
                 <td className="actions">
                   <button type="button" className="icon-btn" aria-label={`Modifier ${u.full_name}`} onClick={() => setForm({ type: 'edit', user: u })}><Icon name="edit" size={14} /></button>
                   <button type="button" className="icon-btn" aria-label={`Mot de passe de ${u.full_name}`} title="Nouveau mot de passe provisoire" onClick={() => setForm({ type: 'reset', user: u })}><Icon name="key" size={14} /></button>

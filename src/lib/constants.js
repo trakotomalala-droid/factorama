@@ -287,9 +287,29 @@ export const FOLDERS = [
   { key: 'source', name: 'SOURCE', hint: 'logos, photos, textes, charte, brief' },
 ];
 
-export const ROLE_LABEL = { commercial: 'Commercial(e)', crea: 'Créa', admin: 'Direction' };
+export const ROLE_LABEL = { commercial: 'Commercial(e)', crea: 'Créa', admin: 'Direction', trafic: 'Responsable trafic' };
 /** Libellés plus parlants dans le formulaire de compte. */
-export const ROLE_CHOICES = [['crea', 'Créa'], ['commercial', 'Commercial(e)'], ['admin', 'Direction (tous les droits)']];
+export const ROLE_CHOICES = [['crea', 'Créa'], ['commercial', 'Commercial(e)'], ['trafic', 'Responsable trafic (répartit le travail)'], ['admin', 'Direction (tous les droits)']];
+/** Fonction dans la boucle d'un projet (obligatoires : Directeur, DC, commercial, trafic, un DA et le créa). */
+export const DUTIES = { '': 'Aucune fonction particulière', directeur: 'Directeur / Directrice', dc: 'Directeur de création (DC)', da: 'Directeur artistique (DA)' };
+
+/* ---------- Cartes projet (v2.0) ---------- */
+/** Les 8 teintes que le commercial peut choisir pour une carte. [clé, nom, couleur 1, couleur 2] */
+export const CARD_COLORS = [
+  ['corail', 'Corail', '#F0625A', '#B8322B'],
+  ['rose', 'Rose poudré', '#E9879E', '#B04A6C'],
+  ['violet', 'Violet', '#8C6CF0', '#4B32B5'],
+  ['nuit', 'Bleu nuit', '#3D5BD9', '#16226E'],
+  ['turquoise', 'Turquoise', '#2BB5B0', '#127170'],
+  ['sauge', 'Vert sauge', '#5DAA7C', '#2B6847'],
+  ['moutarde', 'Jaune moutarde', '#E7A93A', '#A8661A'],
+  ['ardoise', 'Gris ardoise', '#6B7A90', '#363F52'],
+];
+/** Couleur par défaut d'une carte : celle de sa catégorie (la sorte de brief). */
+export const KIND_COLOR = { speed: 'turquoise', tactique: 'violet', strategique: 'nuit', campagne: 'corail', sur_mesure: 'moutarde' };
+export const cardColor = (b) => CARD_COLORS.find((c) => c[0] === (b?.color || KIND_COLOR[b?.kind] || 'violet')) || CARD_COLORS[2];
+/** Horaires de l'agence (modifiables dans Comptes et réglages). */
+export const WORK_HOURS = { start: '08:30', lunch: '12:30', back: '13:30', end: '17:30' };
 export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const POST_KIND = {
   news: { label: 'Actu de l’agence', icon: 'spark' },
@@ -307,13 +327,14 @@ export const PRESENCE = {
   pause: { label: 'En pause', tone: 'warn' },
   absent: { label: 'Absent(e)', tone: 'neutral' },
   conge: { label: 'En congé', tone: 'crit' },
+  tournage: { label: 'En tournage', tone: 'info' },
   autre: { label: 'Autre', tone: 'neutral' },
 };
 export const LEAVE_KINDS = { conge: 'Congé', rtt: 'Récupération', maladie: 'Maladie', formation: 'Formation', deplacement: 'Déplacement', autre: 'Autre' };
 
 /* ---------- Temps passé ---------- */
 export const ACTIVITIES = ['Création graphique', 'Déclinaisons', 'Retouches', 'Montage vidéo', 'Motion design', 'Rédaction / script',
-  'Exécution / prépresse', 'Recherche / inspiration', 'Brief / réunion client', 'Réunion interne', 'Gestion de projet', 'Prospection', 'Administratif', 'Autre'];
+  'Exécution / prépresse', 'Tournage', 'Recherche / inspiration', 'Brief / réunion client', 'Réunion interne', 'Gestion de projet', 'Prospection', 'Administratif', 'Autre'];
 
 /* ---------- Chat ---------- */
 export const CHANNELS = [

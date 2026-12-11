@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PRESENCE, STATUS, TYPES, BRIEF_KINDS } from '../lib/constants.js';
 import { dueInfo, initials } from '../lib/utils.js';
 
@@ -66,6 +65,11 @@ const paths = {
   finish: <><path d="M5 21V4M5 4h13l-2.5 4L18 12H5" /><path d="m9 8 1.5 1.5L13 7" /></>,
   file: <><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5M9 13h7M9 17h7" /></>,
   bolt2: <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />,
+  'chevron-up': <path d="M6 15l6-6 6 6" />,
+  'chevron-down': <path d="M6 9l6 6 6-6" />,
+  doc: <><path d="M7 3h7l4 4v14H7z" /><path d="M10 11h5M10 15h5" /></>,
+  refresh: <><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" /><path d="M4 3v5h5M4 13a8 8 0 0 0 14.6 4.5L20 16" /><path d="M20 21v-5h-5" /></>,
+  lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   palette: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.7-1.5 1.7-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></>,
 };
 export function Icon({ name, size = 18 }) {
@@ -95,7 +99,7 @@ export function Modal({ title, onClose, children, wide }) {
   }, [onClose]);
   return (
     <>
-      <div className="scrim" style={{ zIndex: 60 }} onClick={onClose} />
+      <div className="scrim" role="presentation" style={{ zIndex: 60 }} onClick={onClose} />
       <div className={`card modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="spread"><h2>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer"><Icon name="x" size={16} /></button></div>
         {children}
@@ -103,8 +107,56 @@ export function Modal({ title, onClose, children, wide }) {
     </>
   );
 }
-export function Empty({ mood = 'neutre', children }) {
-  return <div className="empty"><img src={`./brio/brio-${mood}.svg`} alt="" width="110" height="100" />{children}</div>;
+/** Écran vide : Brio explique et propose la bonne action. `small` pour l'intérieur d'une colonne. */
+export function Empty({ mood = 'neutre', children, small }) {
+  return <div className={`empty ${small ? 'small-empty' : ''}`}><img src={`./brio/brio-${mood}.svg`} alt="" width={small ? 72 : 110} height={small ? 66 : 100} />{children}</div>;
+}
+
+/** Filtres en pastilles (un seul choix) : plus rapide qu'une liste déroulante. */
+export function FilterChips({ options, value, onChange, label }) {
+  return (
+    <div className="fchips" role="group" aria-label={label}>
+      {options.map(([v, l]) => <button key={v || 'all'} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}
+    </div>
+  );
+}
+
+/** Un nombre qui défile jusqu'à sa valeur (désactivé si l'ordinateur demande moins d'animations). */
+export function NumberTicker({ value }) {
+  const n = typeof value === 'number' ? value : null;
+  const [shown, setShown] = useState(n ?? value);
+  const from = useRef(0);
+  useEffect(() => {
+    if (n === null) { setShown(value); return undefined; }
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || from.current === n) { setShown(n); from.current = n; return undefined; }
+    const start = from.current; const t0 = performance.now(); let raf;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / 700);
+      setShown(Math.round(start + (n - start) * (1 - (1 - p) ** 3)));
+      if (p < 1) raf = requestAnimationFrame(step); else from.current = n;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [n, value]);
+  return <>{shown}</>;
+}
+
+/** Petite courbe de tendance (7 points), dessinée à la taille de sa boîte. */
+export function Sparkline({ values, label }) {
+  if (!values?.length) return null;
+  const max = Math.max(...values); const min = Math.min(...values);
+  const pts = values.map((v, i) => `${((i / (values.length - 1 || 1)) * 100).toFixed(1)},${(27 - ((v - min) / (max - min || 1)) * 22).toFixed(1)}`).join(' ');
+  return (
+    <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label}>
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Lignes grises animées pendant un chargement. */
+export function Skeleton({ lines = 3 }) {
+  return <div className="skel" aria-hidden="true">{Array.from({ length: lines }, (_, i) => <i key={i} style={{ width: `${[92, 70, 84, 56, 76][i % 5]}%` }} />)}</div>;
 }
 export function Avatars({ people }) {
   return <span className="avatars">{people.map((p) => <Avatar key={p?.id} person={p} small />)}</span>;

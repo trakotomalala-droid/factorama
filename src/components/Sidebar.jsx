@@ -3,7 +3,7 @@ import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ACTIVITIES, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { unreadCounts, totalUnread } from '../lib/chat.js';
-import { entryMinutes, fmtMinutes, isDone } from '../lib/utils.js';
+import { entryMinutes, fmtMinutes, isDone, todayISO } from '../lib/utils.js';
 import { Avatar, Btn, Icon } from './ui.jsx';
 import { BadgeRow } from './Social.jsx';
 
@@ -111,6 +111,22 @@ export function TimerWidget({ compact }) {
   );
 }
 
+/** Le chrono flotte en bas à gauche quand une fiche projet est ouverte : il reste visible et se met en pause d'un clic. */
+export function FloatingTimer() {
+  const { me, data, run, clientName } = useApp();
+  const now = useNow(15000);
+  const running = data.time.find((t) => t.user_id === me.id && t.started_at && !t.ended_at);
+  if (!running) return null;
+  const rb = data.briefs.find((b) => b.id === running.brief_id);
+  return (
+    <div className="timer-float" role="status" aria-label="Chrono en cours">
+      <span className="rec" aria-hidden="true" />
+      <span className="tf-txt"><b className="num">{fmtMinutes(entryMinutes(running, now))}</b><small>{rb ? `${rb.project_name} · ${clientName(rb.client_id)}` : running.activity}</small></span>
+      <button type="button" className="icon-btn" title="Mettre en pause" aria-label="Mettre le chrono en pause" onClick={() => run(() => api.stopTimer(), 'Chrono en pause, temps enregistré')}><Icon name="pause" size={14} /></button>
+    </div>
+  );
+}
+
 function PresenceSelect() {
   const { me, run } = useApp();
   return (
@@ -121,7 +137,45 @@ function PresenceSelect() {
   );
 }
 
-const COUNT_HINT = { dash: 'livraisons à valider', board: 'briefs à démarrer', chat: 'messages non lus', briefs: 'livraisons à valider', home: 'nouveautés à la une' };
+const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + m; };
+const clock = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+/** Le chrono de la journée : depuis l'ouverture de l'app le matin jusqu'au soir. */
+function DayClock() {
+  const { me, data, run, reload, toast } = useApp();
+  const now = useNow(30000);
+  const w = (data.workdays || []).find((x) => x.user_id === me.id && x.day === todayISO());
+  if (!w?.first_at) return null;
+  const h = data.settings?.hours || { start: '08:30', lunch: '12:30', back: '13:30', end: '17:30' };
+  const end = w.ended_at ? Date.parse(w.ended_at) : now;
+  let mins = Math.max(0, Math.round((end - Date.parse(w.first_at)) / 60000));
+  const d0 = new Date(w.first_at); const base = new Date(d0); base.setHours(0, 0, 0, 0);
+  const lunchA = base.getTime() + hm(h.lunch) * 60000; const lunchB = base.getTime() + hm(h.back) * 60000;
+  mins -= Math.max(0, Math.min(end, lunchB) - Math.max(Date.parse(w.first_at), lunchA)) / 60000 | 0;
+  const target = (hm(h.lunch) - hm(h.start)) + (hm(h.end) - hm(h.back));
+  const nd = new Date(now); const nowMin = nd.getHours() * 60 + nd.getMinutes();
+  const weekend = [0, 6].includes(nd.getDay());
+  const over = !w.ended_at && (weekend || nowMin > hm(h.end) + 15);
+  const pct = Math.min(100, Math.round((mins / target) * 100));
+  const endDay = async () => {
+    const ok = await run(() => api.endDay());
+    if (ok) { reload?.(); toast('Bonne soirée ! Le chrono de la journée est arrêté.'); window.dispatchEvent(new CustomEvent('factorama:brio', { detail: { text: 'Journée bouclée. Bravo, et à demain !', gag: 'dance' } })); }
+  };
+  return (
+    <div className={`dayclock ${over ? 'over' : ''} ${w.ended_at ? 'ended' : ''}`} title={`Journée commencée à ${clock(w.first_at)}. Horaires : ${h.start}–${h.lunch} et ${h.back}–${h.end}`}>
+      <span className="dc-ic"><Icon name="clock" size={14} /></span>
+      <span className="dc-txt">
+        <b className="num">{w.ended_at ? `Journée finie · ${fmtMinutes(mins)}` : `Ma journée · ${fmtMinutes(mins)}`}</b>
+        {(w.ended_at || over) && <small>{w.ended_at ? `Arrêtée à ${clock(w.ended_at)}` : weekend ? 'Week-end : la direction est prévenue' : 'Après l’horaire : reposez-vous'}</small>}
+        {!w.ended_at && <span className="dc-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
+      </span>
+      {w.ended_at
+        ? <button type="button" className="dc-btn" onClick={() => run(() => api.resumeDay()).then(() => reload?.())} title="Reprendre la journée" aria-label="Reprendre la journée"><Icon name="play" size={13} /></button>
+        : <button type="button" className="dc-btn" onClick={endDay} title="Fin de journée : arrête tous les chronos" aria-label="Fin de journée"><Icon name="finish" size={13} /></button>}
+    </div>
+  );
+}
+
+const COUNT_HINT = { dash: 'livraisons à valider', board: 'briefs à démarrer', chat: 'messages non lus', briefs: 'livraisons à valider', trafic: 'projets à attribuer', home: 'nouveautés à la une' };
 
 export default function Sidebar({ view }) {
   const { me, data, go, signOut, toggleNotifs } = useApp();
@@ -133,6 +187,7 @@ export default function Sidebar({ view }) {
     board: data.briefs.filter((b) => mine(b) && b.status === 'envoye').length,
     chat: chatUnread,
     briefs: data.briefs.filter((b) => b.status === 'relecture').length,
+    trafic: data.briefs.filter((b) => b.status === 'envoye' && !b.dispatch_at).length,
   };
 
   return (
@@ -144,6 +199,9 @@ export default function Sidebar({ view }) {
           {unread > 0 && <span className="dot num">{unread > 99 ? '99+' : unread}</span>}
         </button>
       </div>
+      <button type="button" className="search-btn" onClick={() => window.dispatchEvent(new Event('factorama:search'))} title="Recherche éclair (Ctrl + K ou /)">
+        <Icon name="search" size={16} /><span>Rechercher…</span><kbd>Ctrl K</kbd>
+      </button>
       {NAV[me.role].filter((x) => x[4] === 'cta').map(([v, label, icon]) => (
         <button key={v} type="button" className={`nav-cta ${view === v ? 'on' : ''}`} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}><Icon name={icon} size={18} /> {label}</button>
       ))}
@@ -153,12 +211,13 @@ export default function Sidebar({ view }) {
             {group && group !== list[i - 1]?.[4] && <span className="nav-group">{group}</span>}
             <button type="button" className={`c-${color}`} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}>
               <span className="ni"><Icon name={icon} size={17} /></span> <span>{label}</span>
-              {counts[v] ? <span className={`count num ${v === 'chat' || v === 'dash' || v === 'board' ? 'hot' : ''}`} title={COUNT_HINT[v]}>{counts[v]}</span> : null}
+              {counts[v] ? <span className={`count num ${v === 'chat' || v === 'dash' || v === 'board' || v === 'trafic' ? 'hot' : ''}`} title={COUNT_HINT[v]}>{counts[v]}</span> : null}
             </button>
           </Fragment>
         ))}
       </nav>
       <div className="side-foot">
+        <DayClock />
         <TimerWidget />
         <div className="me">
           <button type="button" className="me-link" onClick={() => go('me')} title="Mon espace" aria-current={view === 'me' ? 'page' : undefined}>
