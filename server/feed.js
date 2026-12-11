@@ -6,7 +6,7 @@ import { uid } from './store.js';
 import { saveImage, dropImage } from './social.js';
 
 export const DEFAULT_FEED = 'https://creapills.com/feed/';
-const UA = 'FACTORAMA/1.8 (lecteur RSS)'; // en-tete HTTP : caracteres simples uniquement
+const UA = 'FACTORAMA/1.9 (lecteur RSS)'; // en-tete HTTP : caracteres simples uniquement
 const KEEP = 30; // articles gardés en mémoire
 const PER_RUN = 8; // nouveaux articles au maximum par lecture
 const MAX_AGE = 30 * 864e5;
