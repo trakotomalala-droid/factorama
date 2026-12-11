@@ -96,8 +96,12 @@ export default function App() {
 
   // La visite guidée de la v1.9 : une seule fois par personne, au premier passage.
   useEffect(() => {
-    if (phase === 'app' && me && !prefs.tour_v19) { const t = setTimeout(() => setTour(true), 1200); return () => clearTimeout(t); }
-    return undefined;
+    if (phase !== 'app' || !me || prefs.tour_v19) return undefined;
+    // On attend que la fête d'anniversaire éventuelle soit fermée avant de commencer.
+    let t;
+    const tryStart = () => { if (document.querySelector('.party')) t = setTimeout(tryStart, 1500); else setTour(true); };
+    t = setTimeout(tryStart, 1200);
+    return () => clearTimeout(t);
   }, [phase, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const endTour = useCallback(() => {
     setTour(false);
