@@ -289,6 +289,7 @@ export default function CardView({ id, onClose }) {
   const [menu, setMenu] = useState(false);
   const [landed, setLanded] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [wide, setWide] = useState(false);
   const closeRef = useRef();
 
   const isAdmin = me.role === 'admin';
@@ -396,6 +397,7 @@ export default function CardView({ id, onClose }) {
         </>}
       <div className={`cview s-${state} ${prefs.motion === false ? 'still' : ''}`} style={cardVars(b)} role="dialog" aria-modal="true" aria-label={`Carte « ${b.project_name} »`}>
         <button ref={closeRef} type="button" className="cv-close" onClick={onClose} aria-label="Fermer la carte (le chrono se met en pause)" title="Fermer (Échap) : le chrono se met en pause"><Icon name="x" size={18} /></button>
+        <div className={`cv-card ${wide ? 'wide' : ''}`}>
 
         {/* 1) Le projet */}
         <header className="cv-z1">
@@ -452,7 +454,8 @@ export default function CardView({ id, onClose }) {
           </div>
         </header>
 
-        {/* 2) La tâche en cours */}
+        {/* 2) La tâche en cours (repliée en bandeau fin quand toutes les tâches sont dépliées) */}
+        <div className={`cv-fold ${wide && cur ? 'shut' : ''}`}><div className="cv-fold-in">
         <section className={`cv-z2 ${live ? 'live' : ''}`} aria-label="Tâche en cours">
           {state === 'dispatch' && isTrafic ? (
             <div className="cv-z2-main" style={{ width: '100%' }}>
@@ -525,14 +528,58 @@ export default function CardView({ id, onClose }) {
             </div>
           )}
         </section>
+        </div></div>
+        {cur && (
+          <div className={`cv-fold ${wide ? '' : 'shut'}`}><div className="cv-fold-in">
+            <div className={`cv-mini ${live ? 'live' : ''}`}>
+              <button type="button" className="cv-mini-t" onClick={() => setWide(false)} title="Revenir à la tâche en grand">
+                {live ? <i className="lc-rec" /> : <Icon name="chevron-up" size={14} />}
+                <span><small>{live ? 'En ce moment' : 'Tâche en cours'}</small><b>{cur.title}</b></span>
+              </button>
+              {isCrea ? (
+                <span className="cv-mini-clock">
+                  <span className={`num ${live ? 'on' : ''}`}>{fmtClock(secs)}</span>
+                  {live
+                    ? <button type="button" className="cv-round sm" onClick={() => pause(cur)} aria-label="Pause" title="Pause"><Icon name="pause" size={15} /></button>
+                    : <button type="button" className="cv-round sm play" onClick={() => play(cur)} aria-label="Lancer le chrono" title="Lancer le chrono" disabled={isDone(b)}><Icon name="play" size={15} /></button>}
+                </span>
+              ) : <span className="cv-mini-clock"><span className="num">{fmtMinutes(cur.minutes || 0)}</span></span>}
+            </div>
+          </div></div>
+        )}
 
-        {/* 3) À faire / faites */}
+        {/* 3) À faire / faites : un aperçu, et tout en grand au clic */}
+        <div className={`cv-fold ${wide ? 'shut' : ''}`}><div className="cv-fold-in">
+          <button type="button" className="cv-peek" onClick={() => setWide(true)} aria-expanded={wide}>
+            <span className="cv-peek-col">
+              <span className="cv-peek-h">À faire <b className="num">{todo.length}</b></span>
+              <span className="cv-stack">
+                {todo.slice(0, 3).map((t, i) => <span key={t.id} className={`cv-stack-i ${t.rev > 0 ? 'modif' : ''}`} style={{ '--i': i }}>{t.rev > 0 && <i className="cv-dot" />}{t.title}</span>)}
+                {!todo.length && <span className="cv-stack-i empty">Rien à faire</span>}
+              </span>
+            </span>
+            <span className="cv-peek-col done">
+              <span className="cv-peek-h">Faites <b className="num">{doneT.length}</b></span>
+              <span className="cv-stack">
+                {doneT.slice(0, 3).map((t, i) => <span key={t.id} className={`cv-stack-i ${landed === t.id ? 'landed' : ''}`} style={{ '--i': i }}><Icon name="check" size={11} />{t.title}{!t.validated_at && <em>à valider</em>}</span>)}
+                {!doneT.length && <span className="cv-stack-i empty">Pas encore</span>}
+              </span>
+            </span>
+            <span className="cv-peek-go"><Icon name="chevron-down" size={18} /><small>Toutes les tâches</small></span>
+          </button>
+        </div></div>
+
+        <div className={`cv-fold ${wide ? '' : 'shut'}`}><div className="cv-fold-in">
+        <div className="cv-z3-head">
+          <h3><Icon name="list" size={15} /> Toutes les tâches</h3>
+          <button type="button" className="cv-chip" onClick={() => setWide(false)}><Icon name="chevron-up" size={13} /> Réduire</button>
+        </div>
         <section className="cv-z3" aria-label="Tâches">
           <div className="cv-col todo">
             <h3>À faire <span className="num">{todo.length}</span></h3>
-            {todo.map((t) => (
-              <div key={t.id} className={`cv-task ${cur?.id === t.id ? 'sel' : ''} ${run1?.task_id === t.id ? 'live' : ''}`}>
-                <button type="button" className="cv-task-main" onClick={() => setSel(t.id)} title="Afficher cette tâche en haut">
+            {todo.map((t, i) => (
+              <div key={t.id} style={{ '--i': i }} className={`cv-task ${cur?.id === t.id ? 'sel' : ''} ${run1?.task_id === t.id ? 'live' : ''}`}>
+                <button type="button" className="cv-task-main" onClick={() => { setSel(t.id); setWide(false); }} title="Afficher cette tâche en grand">
                   {t.rev > 0 && <span className="cv-dot" title={`Modif n°${t.rev}`} />}
                   <b>{t.title}</b>
                   <small>{t.rev > 0 ? `Modif n°${t.rev} · ` : ''}{t.kind === 'tournage' ? 'Tournage · ' : ''}{t.deadline ? `pour le ${fmtDate(t.deadline, { day: 'numeric', month: 'short' })}` : 'deadline du projet'}{t.assignee_id ? ` · ${people(t.assignee_id)?.full_name?.split(' ')[0]}` : ''}</small>
@@ -552,8 +599,8 @@ export default function CardView({ id, onClose }) {
           <span className="cv-sep" aria-hidden="true" />
           <div className="cv-col done">
             <h3>Faites <span className="num">{doneT.length}</span></h3>
-            {doneT.map((t) => (
-              <div key={t.id} className={`cv-task done ${landed === t.id ? 'landed' : ''}`}>
+            {doneT.map((t, i) => (
+              <div key={t.id} style={{ '--i': i + todo.length }} className={`cv-task done ${landed === t.id ? 'landed' : ''}`}>
                 <div className="cv-task-main">
                   <b><Icon name="check" size={12} /> {t.title}</b>
                   <small><span className="num">{fmtMinutes(t.minutes || 0)}</span> · {fmtDate(t.done_at.slice(0, 10), { day: 'numeric', month: 'short' })}{t.rev > 0 ? ` · ${t.rev} modif${t.rev > 1 ? 's' : ''}` : ''}</small>
@@ -570,6 +617,7 @@ export default function CardView({ id, onClose }) {
             {!doneT.length && <p className="small cv-empty">Les tâches livrées arrivent ici, avec le temps passé.</p>}
           </div>
         </section>
+        </div></div>
 
         {/* 4) Le chat du projet */}
         <section className="cv-z4" aria-label="Discussion du projet">
@@ -577,6 +625,7 @@ export default function CardView({ id, onClose }) {
           <div className="cv-chat"><MessageList messages={chat} compact /></div>
           <Composer channel={`brief:${b.id}`} placeholder="Un avis, une question sur le projet… (@Prénom pour mentionner)" />
         </section>
+        </div>
       </div>
 
       {modal?.kind === 'box' && <DeliveryBox b={b} task={modal.task} canDrop={!modal.readonly && (isCrea || isOwner) && !modal.task.done_at} onClose={() => setModal(null)} onDeliver={isCrea && !modal.task.done_at ? () => setModal({ kind: 'deliver', task: modal.task }) : null} />}
