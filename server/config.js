@@ -18,6 +18,8 @@ export const config = {
   dataDir,
   // Dossier où sont créés les dossiers projet (JPEG / MONTAGE / SOURCE). Peut pointer vers le NAS.
   projectsDir: path.resolve(ROOT, pick('FACTORAMA_PROJETS', 'projectsDir', path.join(dataDir, 'projets'))),
+  // Chemin des dossiers projet vu depuis les postes de l'équipe (ex. \\FACTORAMA\Projets), affiché pour « Copier le chemin ».
+  projectsShare: pick('FACTORAMA_PARTAGE', 'projectsShare', ''),
   maxUploadMb: Number(pick('FACTORAMA_MAX_UPLOAD_MB', 'maxUploadMb', 2048)),
   sessionDays: Number(pick('FACTORAMA_SESSION_DAYS', 'sessionDays', 30)),
 };

@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { dossierLabel, fmtOral, isDone, searchText } from '../lib/utils.js';
-import { Avatars, Btn, Due, Empty, Icon, NumberTicker, StatusPill, TypeTags } from '../components/ui.jsx';
+import { cardState, cardVars } from '../lib/cards.js';
+import { CardBoard } from '../components/Cards.jsx';
+import { Avatars, Btn, Due, Empty, FilterChips, Icon, NumberTicker, StatusPill, TypeTags } from '../components/ui.jsx';
 
 const ORDER = { relecture: 0, brouillon: 1, envoye: 2, en_cours: 3, livre: 4, termine: 5 };
 
@@ -47,15 +49,16 @@ export function StatusFlags({ b }) {
   );
 }
 
+/** Une ligne par brief, toute la ligne aux couleurs de sa carte ; grisée une fois finie, l'urgence pas démarrée en grand et pétante. */
 export function BriefRows({ list, showAuthor }) {
-  const { people, clientName, open } = useApp();
+  const { people, clientName, open, data } = useApp();
   return list.map((b) => (
-    <button key={b.id} type="button" className="list-row" onClick={() => open(b.id)}>
+    <button key={b.id} type="button" className={`list-row crow s-${b.status === 'brouillon' ? 'draft' : cardState(b, data.settings.hours)}`} style={cardVars(b)} onClick={() => open(b.id)}>
       <span style={{ minWidth: 0 }}><b>{b.project_name}</b><span className="sub">{clientName(b.client_id)} · {dossierLabel(b)}{showAuthor ? ` · ${people(b.created_by)?.full_name || ''}` : ''}</span></span>
       <TypeTags types={b.types} kind={b.kind} />
       <Due date={b.deadline} done={isDone(b)} />
       <span className="row status-cell"><StatusPill status={b.status} /><StatusFlags b={b} /></span>
-      {b.assignees.length ? <Avatars people={b.assignees.map(people)} /> : <span className="faint">—</span>}
+      {b.assignees.length ? <Avatars people={b.assignees.map(people)} /> : b.proposed?.length ? <span className="small faint" title="Proposé, en attente du trafic">{b.proposed.map((u) => people(u)?.full_name?.split(' ')[0]).join(', ')} ?</span> : <span className="faint">—</span>}
     </button>
   ));
 }
@@ -64,6 +67,8 @@ export default function ComDashboard() {
   const { me, data, clientName, go } = useApp();
   const [filter, setFilter] = useState(null);
   const [q, setQ] = useState('');
+  const [mode, setMode] = useState(() => localStorage.getItem('fz_com_mode') || 'cartes');
+  const setM = (m) => { setMode(m); try { localStorage.setItem('fz_com_mode', m); } catch { /* sans importance */ } };
   const mine = data.briefs.filter((b) => b.created_by === me.id);
   const qs = searchText(q);
   let list = filter ? mine.filter((b) => b.status === filter) : mine.filter((b) => !isDone(b) || Date.now() - Date.parse(b.updated_at || b.created_at) < 30 * 864e5);
@@ -91,13 +96,26 @@ export default function ComDashboard() {
         ))}
       </div>
 
-      <div className="card">
+      <div className="spread">
+        <h2>{filter ? 'Briefs filtrés' : 'Mes projets'}</h2>
+        <span className="row">
+          <span className="input-icon" style={{ width: 240 }}><span className="ic"><Icon name="search" size={14} /></span><input className="input sm" placeholder="Rechercher (projet, client, B-…)" aria-label="Rechercher un brief" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+          <FilterChips label="Affichage" value={mode} onChange={(v) => setM(v || 'cartes')} options={[['cartes', 'Cartes'], ['liste', 'Liste']]} />
+        </span>
+      </div>
+      {mode === 'cartes' && (() => {
+        const drafts = list.filter((b) => b.status === 'brouillon');
+        return (
+          <>
+            {drafts.length > 0 && <div className="card"><div className="list"><div className="list-row list-head"><span>Brouillons</span><span>Demande</span><span>Deadline</span><span>Statut</span><span>Créa</span></div><BriefRows list={drafts} /></div></div>}
+            <CardBoard list={list.filter((b) => b.status !== 'brouillon')} emptyText={filter || q ? 'Aucun brief ne correspond.' : 'Aucun projet en cours. On prépare un nouveau brief ?'} />
+          </>
+        );
+      })()}
+      {mode === 'liste' && <div className="card">
         <div className="spread" style={{ padding: '18px 22px 12px' }}>
-          <h2>{filter ? 'Briefs filtrés' : 'Mes briefs'}</h2>
-          <span className="row">
-            <span className="input-icon" style={{ width: 240 }}><span className="ic"><Icon name="search" size={14} /></span><input className="input sm" placeholder="Rechercher (projet, client, B-…)" aria-label="Rechercher un brief" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-            {filter && <Btn kind="ghost" small onClick={() => setFilter(null)}>Tout afficher</Btn>}
-          </span>
+          <h2>Liste</h2>
+          {filter && <Btn kind="ghost" small onClick={() => setFilter(null)}>Tout afficher</Btn>}
         </div>
         <div className="list">
           <div className="list-row list-head"><span>Projet</span><span>Demande</span><span>Deadline</span><span>Statut</span><span>Créa</span></div>
@@ -110,7 +128,7 @@ export default function ComDashboard() {
           )}
         </div>
         {!filter && !q && <p className="small faint" style={{ padding: '0 22px 16px' }}>Les projets terminés depuis plus de 30 jours sont rangés. Cherchez-les avec la recherche.</p>}
-      </div>
+      </div>}
     </div>
   );
 }

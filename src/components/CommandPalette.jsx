@@ -20,7 +20,7 @@ export const SHORTCUTS = [
   ['Ctrl + K', 'Recherche éclair (briefs, clients, pages, actions)'],
   ['/', 'Recherche éclair aussi'],
   ['N', 'Nouveau brief (commerciaux et direction)'],
-  ['T', 'Mon tableau ou mes briefs'],
+  ['T', 'Mon tableau, mes briefs ou le trafic'],
   ['M', 'Messages'],
   ['C', 'Lancer ou mettre en pause le chrono'],
   ['?', 'Afficher cette aide'],
@@ -57,7 +57,7 @@ export default function CommandPalette() {
     if (e.key === '/') { e.preventDefault(); setShow(true); }
     else if (e.key === '?') { e.preventDefault(); setHelp(true); }
     else if (k === 'n' && canBrief) { e.preventDefault(); go('new'); }
-    else if (k === 't') { e.preventDefault(); go(me.role === 'crea' ? 'board' : me.role === 'admin' ? 'pilotage' : 'dash'); }
+    else if (k === 't') { e.preventDefault(); go(me.role === 'crea' ? 'board' : me.role === 'admin' ? 'pilotage' : me.role === 'trafic' ? 'trafic' : 'dash'); }
     else if (k === 'm') { e.preventDefault(); go('chat'); }
     else if (k === 'c') { e.preventDefault(); toggleTimer(); }
   };

@@ -7,6 +7,7 @@ import '@fontsource/poppins/latin-500.css';
 import '@fontsource/poppins/latin-600.css';
 import './styles.css';
 import './styles-v19.css';
+import './styles-v20.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

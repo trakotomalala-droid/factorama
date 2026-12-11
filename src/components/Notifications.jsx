@@ -5,7 +5,7 @@ import { fmtDateTime } from '../lib/utils.js';
 import { Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
 
-export const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'edit', message: 'chat', dm: 'chat', mention: 'chat', started: 'board', updated: 'edit', report: 'clock', leave: 'calendar', admin: 'settings', santa: 'gift', birthday: 'cake', badge: 'medal', task: 'check', task_done: 'check', finished: 'finish', pong: 'play' };
+export const ICON = { oral: 'mic', oral_ack: 'mic', new_brief: 'plus', delivered: 'folder', validated: 'check', retouche: 'edit', message: 'chat', dm: 'chat', mention: 'chat', started: 'board', updated: 'edit', report: 'clock', leave: 'calendar', admin: 'settings', santa: 'gift', birthday: 'cake', badge: 'medal', task: 'check', task_done: 'check', finished: 'finish', pong: 'play', dispatch: 'compass', dispatch_ok: 'check', loop: 'team', task_new: 'plus', task_delivered: 'folder', modif: 'edit', overtime: 'clock', tournage: 'video' };
 
 /** Un clic sur une notification : on la marque lue et on va directement au bon écran. */
 export function openNotif(n, { data, go, open, reload }) {

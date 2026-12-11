@@ -8,17 +8,18 @@ import {
   SPEED_GROUPS, speedLabel, speedNatures, STRATEGY_FIELDS, TONS, TYPES,
 } from '../lib/constants.js';
 import { briefChecks, canTakeBriefs, fmtDate, fmtOral, kindSections, localISO, todayISO } from '../lib/utils.js';
+import { CardSetup, LoopPicker, defaultLoop, loopRoles } from '../components/CardSetup.jsx';
 import { Btn, Chips, DropZone, Field, Icon, TYPE_ICON } from '../components/ui.jsx';
 
 const DATA_KEYS = ['types', 'details', 'deliverables', 'objectif', 'objectifs', 'cible', 'cibles', 'message', 'ton', 'eviter', 'refs', 'charte_url',
-  'mentions', 'cta', 'langues', 'canaux', 'tags', 'contexte', 'concurrents', 'checklist', 'template_name', 'speed', 'strategie', 'sections', 'pieces', 'campagne'];
+  'mentions', 'cta', 'langues', 'canaux', 'tags', 'contexte', 'concurrents', 'checklist', 'template_name', 'speed', 'strategie', 'sections', 'pieces', 'campagne', 'color', 'loop', 'card_tasks'];
 
 const blank = (clientId, clients, kind = '') => ({
   id: null, kind, project_name: '', client_id: clientId || '', dossier_ref: '', types: [], details: {}, deliverables: [], objectif: '', objectifs: [], cible: '', cibles: [],
   message: '', ton: [], eviter: '', refs: '', charte_url: clients.find((c) => c.id === clientId)?.charte_url || '', mentions: '', cta: '',
   langues: ['Français'], canaux: [], tags: [], contexte: '', concurrents: '', checklist: [], template_name: '',
   speed: {}, strategie: {}, sections: ['types', 'objectif', 'message'], pieces: [], campagne: {},
-  deadline: '', priority: 'normale', assignees: [], oral_at: '', oral_place: '',
+  deadline: '', priority: 'normale', assignees: [], oral_at: '', oral_place: '', color: '', loop: [], card_tasks: [],
 });
 const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localISO(d); };
 const pad = (n) => String(n).padStart(2, '0');
@@ -27,11 +28,11 @@ const at = (d, h, m) => `${localISO(d)}T${pad(h)}:${pad(m)}`;
 /** Les étapes du formulaire selon la sorte de brief. */
 function stepsFor(d) {
   switch (d.kind) {
-    case 'speed': return [['Le speed brief', ['projet', 'speed', 'envoi']]];
-    case 'strategique': return [['Projet et client', ['projet']], ['Stratégie', ['objectif', 'strategie']], ['Demande et livrables', ['types', 'details']], ['Message et contexte', ['message', 'contexte', 'charte', 'mentions']], ['Créas et brief oral', ['envoi']]];
-    case 'campagne': return [['Campagne et client', ['projet']], ['Objectif et message', ['objectif', 'message', 'strategie']], ['Pièces de la campagne', ['campagne']], ['Contexte et charte', ['contexte', 'charte', 'mentions']], ['Créas et brief oral', ['envoi']]];
-    case 'sur_mesure': return [['Projet et rubriques', ['projet', 'choix']], ...(d.sections?.length ? [['Votre brief', d.sections]] : []), ['Créas et brief oral', ['envoi']]];
-    default: return [['Modèle et client', ['projet']], ['Demande et livrables', ['types']], ['Détails techniques', ['details']], ['Message et contexte', ['objectif', 'message', 'contexte', 'charte', 'mentions']], ['Créas et brief oral', ['envoi']]];
+    case 'speed': return [['Le speed brief', ['projet', 'speed']], ['La carte et l’envoi', ['carte', 'envoi']]];
+    case 'strategique': return [['Projet et client', ['projet']], ['Stratégie', ['objectif', 'strategie']], ['Demande et livrables', ['types', 'details']], ['Message et contexte', ['message', 'contexte', 'charte', 'mentions']], ['La carte', ['carte']], ['Créas et brief oral', ['envoi']]];
+    case 'campagne': return [['Campagne et client', ['projet']], ['Objectif et message', ['objectif', 'message', 'strategie']], ['Pièces de la campagne', ['campagne']], ['Contexte et charte', ['contexte', 'charte', 'mentions']], ['La carte', ['carte']], ['Créas et brief oral', ['envoi']]];
+    case 'sur_mesure': return [['Projet et rubriques', ['projet', 'choix']], ...(d.sections?.length ? [['Votre brief', d.sections]] : []), ['La carte', ['carte']], ['Créas et brief oral', ['envoi']]];
+    default: return [['Modèle et client', ['projet']], ['Demande et livrables', ['types']], ['Détails techniques', ['details']], ['Message et contexte', ['objectif', 'message', 'contexte', 'charte', 'mentions']], ['La carte', ['carte']], ['Créas et brief oral', ['envoi']]];
   }
 }
 
@@ -196,7 +197,7 @@ function KindPicker({ onPick, templates, onTemplate }) {
 export default function NewBrief({ seed, tick }) {
   const { me, data, people, run, go, toast, celebrate } = useApp();
   const existing = seed?.briefId && data.briefs.find((b) => b.id === seed.briefId);
-  const [d, setD] = useState(() => (existing ? { ...blank(null, data.clients), ...existing } : blank(seed?.clientId, data.clients, seed?.kind || '')));
+  const [d, setD] = useState(() => { const x = existing ? { ...blank(null, data.clients), ...existing } : blank(seed?.clientId, data.clients, seed?.kind || ''); return x.loop?.length ? x : { ...x, loop: defaultLoop(data.users) }; });
   const [files, setFiles] = useState({ pj: [], charte: [] });
   const [step, setStep] = useState(1);
   // Un nouveau clic sur « Nouveau brief » ramène au choix de la sorte de brief (ce qui est déjà rempli est gardé).
@@ -210,7 +211,7 @@ export default function NewBrief({ seed, tick }) {
   const setDetail = (t, k, v) => setD((x) => ({ ...x, details: { ...x.details, [t]: { ...(x.details[t] || {}), [k]: v } } }));
   const setIn = (group, k, v) => setD((x) => ({ ...x, [group]: { ...(x[group] || {}), [k]: v } }));
   const steps = stepsFor(d);
-  const checks = useMemo(() => briefChecks(d), [d]);
+  const checks = useMemo(() => briefChecks(d, data.users), [d, data.users]);
   const stepOf = (sec) => Math.max(1, steps.findIndex(([, secs]) => secs.includes(sec)) + 1);
   const done = checks.filter((c) => c[1]).length;
   const pct = Math.round((done / checks.length) * 100);
@@ -236,6 +237,8 @@ export default function NewBrief({ seed, tick }) {
     const payload = { project_name: d.project_name.trim(), client_id: d.client_id || null, deadline: d.deadline || null, priority: d.priority, assignees: d.assignees,
       kind: d.kind || 'tactique', dossier_ref: d.dossier_ref || '', oral_at: d.oral_at?.length === 16 ? d.oral_at : '', oral_place: d.oral_place || '' };
     for (const k of DATA_KEYS) payload[k] = d[k];
+    { const r = loopRoles(data.users); payload.loop = [...new Set([...[...r.directeur, ...r.dc, ...r.trafic].map((u) => u.id), ...(d.loop || [])])]; }
+    payload.card_tasks = (d.card_tasks || []).filter((t) => t.title?.trim());
     payload.tags = (d.tags || []).map((x) => x.trim()).filter(Boolean);
     payload.pieces = (d.pieces || []).filter((p) => p.title?.trim());
     const id = await run(async () => {
@@ -279,7 +282,9 @@ export default function NewBrief({ seed, tick }) {
     );
   }
 
+  const hasTrafic = data.users.some((u) => u.role === 'trafic');
   const S = {
+    carte: <CardSetup key="carte" d={d} set={set} />,
     projet: (
       <div key="projet" className="stack" style={{ gap: 14 }}>
         {!existing && ['tactique', 'strategique', 'sur_mesure'].includes(d.kind) && (
@@ -501,8 +506,8 @@ export default function NewBrief({ seed, tick }) {
     ),
     envoi: (
       <div key="envoi" className="stack" style={{ gap: 16 }}>
-        <div className="panel-head"><h2>{d.kind === 'campagne' ? 'L’équipe de la campagne' : 'Qui s’en occupe ?'}</h2>
-          <p>{d.kind === 'campagne' ? 'Les créas choisis pour une pièce sont déjà dans l’équipe. Ajoutez-en d’autres si besoin.' : 'Voyez d’un coup d’œil qui est libre, chargé ou en urgence. Chaque créa choisi est prévenu tout de suite.'}</p></div>
+        <div className="panel-head"><h2>{d.kind === 'campagne' ? 'L’équipe de la campagne' : hasTrafic ? 'Quel créa proposez-vous ?' : 'Qui s’en occupe ?'}</h2>
+          <p>{d.kind === 'campagne' ? 'Les créas choisis pour une pièce sont déjà dans l’équipe. Ajoutez-en d’autres si besoin.' : hasTrafic ? 'Voyez qui est libre. La responsable trafic confirme ensuite qui fait quoi, et le créa est prévenu à ce moment-là.' : 'Voyez d’un coup d’œil qui est libre, chargé ou en urgence. Chaque créa choisi est prévenu tout de suite.'}</p></div>
         <div className="person-grid wide">
           {creas.map((p) => {
             const on = d.assignees.includes(p.id) || (d.pieces || []).some((x) => x.assignee_id === p.id);
@@ -512,6 +517,7 @@ export default function NewBrief({ seed, tick }) {
           {!creas.length && <p className="small muted">Aucun créa pour l’instant. La direction peut créer leurs comptes dans « Comptes ».</p>}
         </div>
         {creas.length > 0 && <PlanningCalendar users={creas} highlight={[...d.assignees, ...(d.pieces || []).map((x) => x.assignee_id)]} title="Planning des créas : deadlines, briefs oraux, absences" />}
+        <LoopPicker d={d} set={set} />
         <div className="fields">
           <Field label={d.kind === 'campagne' ? 'Fin de la campagne (deadline finale)' : 'Deadline de livraison'} required htmlFor="f-dl">
             <input id="f-dl" type="date" className="input" min={isDraft ? todayISO() : undefined} value={d.deadline || ''} onChange={(e) => set('deadline', e.target.value)} />
@@ -549,7 +555,7 @@ export default function NewBrief({ seed, tick }) {
   };
 
   const cur = steps[Math.min(step, last) - 1];
-  const sectionsHere = cur[1].filter((k) => S[k] && (k === 'projet' || k === 'envoi' || k === 'choix' || kindSections(d).includes(k)));
+  const sectionsHere = cur[1].filter((k) => S[k] && (k === 'projet' || k === 'envoi' || k === 'choix' || k === 'carte' || kindSections(d).includes(k)));
   const goStep = (n) => { setStep(n); window.scrollTo({ top: 0 }); };
 
   return (
@@ -587,7 +593,7 @@ export default function NewBrief({ seed, tick }) {
               {step < last
                 ? <Btn kind="dark" arrow onClick={() => goStep(step + 1)}>Suivant</Btn>
                 : isDraft
-                  ? <Btn kind="dark" arrow onClick={() => save(true)} disabled={!ready || busy}>{busy ? 'Envoi…' : 'Envoyer au créa'}</Btn>
+                  ? <Btn kind="dark" arrow onClick={() => save(true)} disabled={!ready || busy}>{busy ? 'Envoi…' : hasTrafic ? 'Envoyer au trafic' : 'Envoyer au créa'}</Btn>
                   : <Btn kind="dark" arrow onClick={() => save(false)} disabled={busy || !d.project_name.trim()}>{busy ? 'Enregistrement…' : 'Enregistrer les modifications'}</Btn>}
             </div>
           </div>

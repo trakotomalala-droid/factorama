@@ -7,6 +7,8 @@ import { ICON, openNotif } from './Notifications.jsx';
 import { Avatar, Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
 import { BrioHead, DiamondGrid } from './BrioFace.jsx';
+import BrioOverlay, { gagMs, gagText, makeBag } from './BrioGags.jsx';
+import { brioOutfit } from './BrioLife.jsx';
 
 /*
  * Brio, la mascotte de FACTORAMA (version 4 validée).
@@ -189,6 +191,27 @@ export default function Mascot({ view, event, shift }) {
   const [tipIdx, setTipIdx] = useState(0);
   const activity = useRef(Date.now());
   const voice = () => { if (prefs.sounds !== false) ding('brio'); };
+  // Les numéros de Brio (boire de l'eau et griller un circuit, partir en vacances, se recharger…) : jamais deux fois de suite le même.
+  const [gag, setGag] = useState('');
+  const bag = useRef(makeBag());
+  const gagTimer = useRef();
+  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
+  const [outfit, setOutfit] = useState(() => brioOutfit(me));
+  useEffect(() => { const t = setInterval(() => setOutfit(brioOutfit(me)), 10 * 60e3); return () => clearInterval(t); }, [me]);
+  // Les conseils de Brio (bon appétit, pause, verre d'eau…) arrivent par un événement.
+  useEffect(() => {
+    const on = (e) => {
+      const { text, mood: m, gag: g } = e.detail || {};
+      setAsleep(false); activity.current = Date.now();
+      setMood(MOODS.includes(m) ? m : 'accueil'); setSay(text); setOpen(true); setPlay((p) => p + 1);
+      const map = { eat: 'coffee', stretch: 'dance', shiver: 'shiver', yawn: 'yawn', drink: 'drink', dance: 'dance' };
+      if (g) playGag(map[g] || g, 5200);
+      if (prefs.sounds !== false) ding('brio');
+      clearTimeout(on.t); on.t = setTimeout(() => { setMood('neutre'); setOpen(false); setSay(null); }, 9000);
+    };
+    window.addEventListener('factorama:brio', on);
+    return () => window.removeEventListener('factorama:brio', on);
+  }, [prefs.sounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unread = data.notifications.filter((n) => !n.read).length;
   const counts = useMemo(() => unreadCounts(data, me), [data, me]);
@@ -250,6 +273,7 @@ export default function Mascot({ view, event, shift }) {
     let t;
     const tick = () => {
       if (Date.now() - activity.current > 3 * 60e3) setAsleep(true);
+      else if (!document.hidden && prefs.brio_gags !== false && Math.random() < 0.45 && !document.querySelector('.mascot-bubble')) playGag(bag.current());
       else if (!document.hidden) { setIdle(IDLE[Math.floor(Math.random() * IDLE.length)]); setTimeout(() => setIdle(''), 1700); }
       t = setTimeout(tick, 16000 + Math.random() * 18000);
     };
@@ -291,15 +315,19 @@ export default function Mascot({ view, event, shift }) {
           </div>
         )}
         {asleep && !open && <span className="zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
+        {gag && !open && !asleep && gagText(gag) && <span className="gag-say" aria-hidden="true">{gagText(gag)}</span>}
         <button
           type="button"
-          className={`mascot-btn ${idle} ${asleep ? 'asleep' : ''}`}
+          className={`mascot-btn ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag ? `gag gag-${gag}` : ''}`}
           onClick={click}
           onContextMenu={(e) => { e.preventDefault(); voice(); setOpen(false); setNews(false); setScreen(true); }}
           aria-expanded={open || news}
           title={alert ? `${unread + chatUnread} nouveauté${unread + chatUnread > 1 ? 's' : ''} : cliquez pour les voir` : `${NAME} : clic pour une astuce, clic droit pour son grand écran`}
         >
-          <img key={`${shownMood}-${play2}`} className="brio-img enter" src={`./brio/brio-${shownMood}.svg`} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} width="96" height="88" />
+          <span className="brio-body">
+            <img key={`${shownMood}-${play2}`} className="brio-img enter" src={`./brio/brio-${shownMood}.svg`} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} width="96" height="88" />
+            <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />
+          </span>
           {alert && <span className="brio-count" aria-label={`${unread + chatUnread} nouveautés`}><Icon name={chatUnread && !unread ? 'chat' : 'bell'} size={13} />{unread + chatUnread > 99 ? '99+' : unread + chatUnread}</span>}
         </button>
       </div>

@@ -4,23 +4,24 @@ import { Icon } from './ui.jsx';
 
 /*
  * La visite guidée de Brio : il montre les nouveautés, une bulle à la fois, en éclairant l'endroit dont il parle.
- * Elle s'ouvre seule une fois par personne (préférence « tour_v19 ») et se relance depuis Mon espace ou Ctrl + K.
+ * Elle s'ouvre seule une fois par personne (préférence « tour_v20 ») et se relance depuis Mon espace ou Ctrl + K.
  */
 function stepsFor(role) {
-  const home = role === 'crea' ? 'board' : role === 'admin' ? 'pilotage' : 'dash';
-  const work = role === 'crea'
-    ? { view: 'board', target: '.board', title: 'Glissez les cartes', text: 'Attrapez une carte et posez-la dans la colonne suivante : « À démarrer » vers « En cours » démarre le projet, « En cours » vers « En relecture » le livre. Le bouton sur la carte fait pareil.' }
-    : role === 'admin'
-      ? { view: 'pilotage', target: '.stats', title: 'Vos chiffres, en un coup d’œil', text: 'Les cartes s’animent à l’arrivée et montrent la tendance des 7 derniers jours. Un clic ouvre la liste qui va avec.' }
-      : { view: 'dash', target: '.list', title: 'Un statut, une ligne', text: 'Chaque brief n’a plus qu’un statut. L’urgence et le brief oral sont de petites icônes : passez la souris dessus pour le détail.' };
+  const home = { crea: 'board', admin: 'pilotage', trafic: 'trafic' }[role] || 'dash';
+  const work = {
+    crea: { view: 'board', target: '.cboard', title: 'Une carte = un projet', text: 'Chaque projet est une carte, avec sa couleur. Elle chauffe quand la deadline approche : orange à 48 h, rouge à 24 h. Les urgences passent devant, en grand. Cliquez sur une carte pour l’ouvrir.' },
+    commercial: { view: 'dash', target: '.cboard', title: 'Vos projets en cartes', text: 'Vos projets sont des cartes que les créas ouvrent pour travailler. Vous préférez une liste ? Le bouton « Liste » en haut, avec des lignes colorées par catégorie. Ce qui est fini passe en gris, toujours consultable.' },
+    trafic: { view: 'trafic', target: '.trafic-pending, .stats', title: 'Votre tour de contrôle', text: 'Les nouveaux projets arrivent ici. Le commercial propose un créa, vous décidez qui fait quoi en voyant la présence, la charge et les congés de chacun.' },
+    admin: { view: 'trafic', target: '.stats', title: 'Le trafic, en direct', text: 'Qui travaille sur quoi, qui est libre, ce qui attend d’être attribué. Vous êtes aussi prévenu quand quelqu’un dépasse ses horaires.' },
+  }[role] || null;
   return [
-    { view: home, title: 'FACTORAMA fait peau neuve !', text: 'Des cartes plus claires, une recherche éclair, du glisser-déposer… Je vous montre tout en 6 bulles. Ça prend une minute.' },
-    { target: '.search-btn', title: 'La recherche éclair', text: 'Ctrl + K (ou la touche /) depuis n’importe quel écran : un brief, un client, un collègue, une action. Tapez quelques lettres, Entrée, c’est ouvert.' },
+    { view: home, title: 'FACTORAMA 2.0 : place aux cartes !', text: 'Des cartes projet vivantes, un chrono par tâche, la livraison en un geste et un Brio plus malin. Je vous montre l’essentiel en 6 bulles.' },
     work,
-    { target: '.mascot', title: 'Mes nouvelles ne cachent plus rien', text: 'Quand quelque chose arrive, une petite alerte apparaît en bas puis s’en va toute seule. Cliquez sur moi pour voir toutes les nouveautés.' },
-    { target: '.side-foot .timer, .side-foot', title: 'Le chrono, toujours à portée', text: 'Touche C pour lancer ou mettre en pause. Quand une fiche projet est ouverte, le chrono flotte en bas à gauche pour rester visible.' },
-    { title: 'Et plein de raccourcis', text: 'Touche ? pour tous les raccourcis clavier. Vous pouvez revoir cette visite quand vous voulez depuis « Mon espace » ou la recherche éclair. Bon travail !' },
-  ];
+    { target: '.dayclock, .side-foot', title: 'Le chrono de la journée', text: 'Il démarre tout seul à l’ouverture de l’app le matin. Le soir, « Fin de journée » arrête tout. Le chrono de chaque tâche, lui, vit dans la carte : il se met en pause quand vous la fermez et repart quand vous la rouvrez.' },
+    { target: '.search-btn', title: 'Toujours la recherche éclair', text: 'Ctrl + K (ou /) depuis n’importe quel écran : un projet, un client, un collègue, une action.' },
+    { target: '.mascot', title: 'Brio veille sur vous', text: 'Il pense à votre pause de midi, relance le chrono à 13 h 30, vous rappelle de boire ou de vous lever, et change de tenue avec les saisons. Quand rien ne se passe… regardez-le de temps en temps.' },
+    { title: 'À vous de jouer', text: 'Touche ? pour tous les raccourcis. Cette visite se relance depuis « Mon espace » ou Ctrl + K. Bon travail !' },
+  ].filter(Boolean);
 }
 
 export default function Tour({ onDone }) {

@@ -41,12 +41,45 @@ function EntryForm({ entry, onClose, defaultDay, forUser }) {
   );
 }
 
+/** Les journées de l'équipe : arrivée, départ, dépassements d'horaires. */
+function Workdays({ day }) {
+  const { data, people } = useApp();
+  const now = useNow(60000);
+  const h = data.settings?.hours || { start: '08:30', end: '17:30' };
+  const rows = (data.workdays || []).filter((w) => w.day === day && people(w.user_id)).sort((a, b) => a.first_at.localeCompare(b.first_at));
+  if (!rows.length) return null;
+  const late = (iso, ref, after) => { if (!iso) return false; const d = new Date(iso); const m = d.getHours() * 60 + d.getMinutes(); const [hh, mm] = ref.split(':').map(Number); return after ? m > hh * 60 + mm + 15 : m < hh * 60 + mm - 30; };
+  const weekend = [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
+  return (
+    <div className="card card-pad stack">
+      <div className="spread"><h2 className="row" style={{ gap: 8 }}><Icon name="clock" /> Les journées</h2><span className="small muted">Horaires de l’agence : {h.start}–{h.lunch} et {h.back}–{h.end}</span></div>
+      <div className="wd-grid">
+        {rows.map((w) => {
+          const endIso = w.ended_at || w.last_at;
+          const open = !w.ended_at && day === todayISO();
+          const flag = weekend || late(w.first_at, h.start, false) || (w.ended_at || !open ? late(endIso, h.end, true) : late(new Date(now).toISOString(), h.end, true));
+          const mins = Math.round(((w.ended_at ? Date.parse(w.ended_at) : open ? now : Date.parse(w.last_at)) - Date.parse(w.first_at)) / 60000);
+          return (
+            <div key={w.user_id} className={`wd ${flag ? 'flag' : ''} ${open ? 'open' : ''}`}>
+              <Avatar person={people(w.user_id)} small />
+              <span className="wd-n"><b>{people(w.user_id).full_name}</b><small>{hhmm(w.first_at)} → {open ? 'en cours' : hhmm(endIso)}</small></span>
+              <span className="wd-t num">{fmtMinutes(mins)}</span>
+              {flag && <span className="wd-flag" title={weekend ? 'Travail le week-end' : 'En dehors des horaires'}>{weekend ? 'Week-end' : 'Hors horaires'}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function TimeView({ seed }) {
   const { me, data, people, clientName, run, toast } = useApp();
   const now = useNow(30000);
   const isAdmin = me.role === 'admin';
+  const seeAll = isAdmin || me.role === 'trafic';
   const [day, setDay] = useState(todayISO());
-  const [who, setWho] = useState(isAdmin ? 'all' : me.id);
+  const [who, setWho] = useState(seeAll ? 'all' : me.id);
   const [range, setRange] = useState(seed?.tab === 'semaine' ? 'semaine' : 'jour');
   const [form, setForm] = useState(null);
 
@@ -79,12 +112,13 @@ export default function TimeView({ seed }) {
   return (
     <div className="page">
       <div className="page-head">
-        <div><p className="eyebrow">Suivi du temps</p><h1>{isAdmin ? 'Temps de l’équipe' : 'Mon temps'}</h1>
+        <div><p className="eyebrow">Suivi du temps</p><h1>{seeAll ? 'Temps de l’équipe' : 'Mon temps'}</h1>
           <p className="sub">Chaque jour à {data.settings.report_hour || 17} h, le rapport est prêt : « Copier pour Furious » puis collez-le dans Furious, ou téléchargez le CSV.</p></div>
         <Btn kind="dark" onClick={() => setForm({ entry: null })}><Icon name="plus" size={15} /> Ajouter du temps</Btn>
       </div>
 
-      {!isAdmin && <div className="card card-pad timer-card"><TimerWidget /></div>}
+      {!seeAll && <div className="card card-pad timer-card"><TimerWidget /></div>}
+      {seeAll && range === 'jour' && <Workdays day={day} />}
 
       <div className="card card-pad stack">
         <div className="spread">
@@ -97,7 +131,7 @@ export default function TimeView({ seed }) {
             <input type="date" className="input sm" style={{ width: 160 }} aria-label="Date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
             <button type="button" className="icon-btn" aria-label="Suivant" onClick={() => shift(1)}><Icon name="arrow" size={15} /></button>
             {day !== todayISO() && <Btn small kind="ghost" onClick={() => setDay(todayISO())}>Aujourd’hui</Btn>}
-            {isAdmin && (
+            {seeAll && (
               <select className="input sm" style={{ width: 'auto' }} aria-label="Personne" value={who} onChange={(e) => setWho(e.target.value)}>
                 <option value="all">Toute l’équipe</option>
                 {data.users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}

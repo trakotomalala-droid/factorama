@@ -95,7 +95,7 @@ export function kindSections(d) {
 }
 
 /** Liste des points à remplir avant l'envoi. [libellé, ok, rubrique] */
-export function briefChecks(d) {
+export function briefChecks(d, users = []) {
   const secs = kindSections(d);
   const has = (k) => secs.includes(k);
   const c = [['Nom du projet', !!d.project_name?.trim(), 'projet'], ['Client', !!d.client_id, 'projet']];
@@ -123,6 +123,8 @@ export function briefChecks(d) {
     ['Au moins un créa', team.length > 0, 'envoi'],
     ['Brief oral planifié', !!(d.oral_at && /T\d{2}:\d{2}$/.test(d.oral_at) && d.oral_place?.trim()), 'envoi'],
   );
+  const das = users.filter((u) => u.duty === 'da' && u.active !== false).map((u) => u.id);
+  if (das.length) c.push(['Un DA dans la boucle', (d.loop || []).some((x) => das.includes(x)), 'envoi']);
   return c;
 }
 
