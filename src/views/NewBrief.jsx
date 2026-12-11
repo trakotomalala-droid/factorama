@@ -573,6 +573,12 @@ export default function NewBrief({ seed, tick }) {
               ))}
             </ol>
           )}
+          {last > 1 && (
+            <div className="step-progress" aria-hidden="true">
+              <span className="sp-bar"><i style={{ width: `${(Math.min(step, last) / last) * 100}%` }} /></span>
+              <span className="sp-txt">Étape {Math.min(step, last)} sur {last}{step < last ? ` · ensuite : ${steps[step][0]}` : ' · dernière ligne droite'}</span>
+            </div>
+          )}
           <section className="card panel">{sectionsHere.map((k) => S[k])}</section>
           <div className="wiz-nav">
             <Btn kind="ghost" disabled={step === 1} onClick={() => goStep(step - 1)} style={last === 1 ? { visibility: 'hidden' } : undefined}><Icon name="back" size={15} /> Précédent</Btn>

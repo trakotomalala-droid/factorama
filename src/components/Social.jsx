@@ -47,7 +47,7 @@ export function BirthdayParty() {
   if (!show) return null;
   const close = () => { memo.set(key, '1'); setShow(false); };
   return (
-    <div className="party" role="dialog" aria-label="Joyeux anniversaire" onClick={close}>
+    <div className="party" role="dialog" aria-label="Joyeux anniversaire" onClick={close} onKeyDown={(e) => e.key === 'Escape' && close()}>
       <Confetti />
       <div className="party-card" onClick={(e) => e.stopPropagation()}>
         <div className="party-balloons" aria-hidden="true"><span>🎈</span><span>🎂</span><span>🎉</span><span>🎈</span></div>

@@ -6,7 +6,10 @@ import Sidebar from './components/Sidebar.jsx';
 import Mascot from './components/Mascot.jsx';
 import BriefDrawer from './components/BriefDrawer.jsx';
 import Notifications from './components/Notifications.jsx';
-import { Confetti } from './components/ui.jsx';
+import { Confetti, Skeleton } from './components/ui.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
+import Tour from './components/Tour.jsx';
+import { FloatingTimer } from './components/Sidebar.jsx';
 import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
 import Une from './views/Une.jsx';
@@ -53,6 +56,7 @@ export default function App() {
   const [event, setEvent] = useState(null);
   const [confetti, setConfetti] = useState(0);
   const [offline, setOffline] = useState(false);
+  const [tour, setTour] = useState(false);
   const toastTimer = useRef();
   const me = data.me;
   const prefs = me?.prefs || {};
@@ -89,6 +93,16 @@ export default function App() {
     if (!me) return;
     setView((v) => v || prefs.home || NAV[me.role][0][0]);
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // La visite guidée de la v1.9 : une seule fois par personne, au premier passage.
+  useEffect(() => {
+    if (phase === 'app' && me && !prefs.tour_v19) { const t = setTimeout(() => setTour(true), 1200); return () => clearTimeout(t); }
+    return undefined;
+  }, [phase, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const endTour = useCallback(() => {
+    setTour(false);
+    if (!data.me?.prefs?.tour_v19) api.updateMe({ prefs: { tour_v19: true } }).then(reload).catch(() => {});
+  }, [data.me, reload]);
 
   // Thème et densité choisis dans « Mon espace ».
   useEffect(() => {
@@ -139,9 +153,15 @@ export default function App() {
     },
     signOut: async () => { try { await api.logout(); } catch { /* déjà déconnecté */ } setData(EMPTY); setView(null); setOpenId(null); setPhase('login'); },
     toggleNotifs: () => setShowNotifs((s) => !s),
+    startTour: () => { setOpenId(null); setShowNotifs(false); setTour(true); },
   }), [me, data, people, clientName, reload, view, prefs, showToast]);
 
-  if (phase === 'loading') return <div className="login-wrap"><p className="muted">Chargement…</p></div>;
+  if (phase === 'loading') return (
+    <div className="shell" aria-busy="true" aria-label="Chargement de FACTORAMA">
+      <aside className="side skel-side"><Skeleton lines={7} /></aside>
+      <main className="main"><div className="page"><div className="skel-title" /><div className="card card-pad"><Skeleton lines={5} /></div><div className="card card-pad"><Skeleton lines={4} /></div></div></main>
+    </div>
+  );
   if (phase === 'offline') return (
     <div className="login-wrap"><div className="glass login-card" style={{ maxWidth: 460 }}>
       <img src="./brio/brio-erreur.svg" alt="" width="160" style={{ alignSelf: 'center' }} />
@@ -170,7 +190,7 @@ export default function App() {
         <Sidebar view={current} />
         <main className="main" id="main">
           {offline && <div className="offline-bar" role="alert">Connexion au serveur perdue. Nouvelle tentative en cours…</div>}
-          {pages[current]}
+          <div className="view-anim" key={current}>{pages[current]}</div>
         </main>
       </div>
       {showNotifs && <Notifications onClose={() => setShowNotifs(false)} />}
@@ -179,6 +199,9 @@ export default function App() {
       {confetti > 0 && <Confetti key={confetti} />}
       <BirthdayParty key={me.id} />
       <PongHub />
+      {openId && <FloatingTimer />}
+      <CommandPalette />
+      {tour && <Tour onDone={endTour} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </Ctx.Provider>
   );

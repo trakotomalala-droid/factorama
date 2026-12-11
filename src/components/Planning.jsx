@@ -207,16 +207,31 @@ export function Agenda({ userId, limit = 8 }) {
   }
   const shown = items.filter((x) => x.day >= today || x.kind === 'oral').slice(0, limit);
   if (!shown.length) return <p className="small muted">Rien de prévu pour les 3 prochaines semaines.</p>;
+  // Regroupé par jour : on lit sa semaine comme un agenda papier, avec « Aujourd'hui » bien visible.
+  const days = [];
+  for (const x of shown) { const last = days[days.length - 1]; if (last?.day === x.day) last.items.push(x); else days.push({ day: x.day, items: [x] }); }
+  const tmr = new Date(); tmr.setHours(12); tmr.setDate(tmr.getDate() + 1);
+  const KIND = { oral: ['Brief oral', 'mic'], task: ['Tâche', 'check'], deadline: ['Deadline', 'flag'] };
   return (
     <div className="agenda">
-      {shown.map((x, i) => (
-        <button key={i} type="button" className={`ag-row k-${x.kind}`} onClick={() => open(x.b.id)}>
-          <span className="ag-day"><b>{new Date(`${x.day}T12:00:00`).getDate()}</b>{new Date(`${x.day}T12:00:00`).toLocaleDateString('fr-FR', { month: 'short' })}</span>
-          <span className="ag-ic"><Icon name={x.kind === 'oral' ? 'mic' : x.kind === 'task' ? 'check' : 'flag'} size={14} /></span>
-          <span style={{ minWidth: 0 }}><b>{x.kind === 'oral' ? 'Brief oral' : x.kind === 'task' ? 'Tâche' : 'Deadline'}</b>
-            <span className="small muted"> · {x.kind === 'oral' ? fmtOral(x.b).replace(/^.*? à /, '') + ' · ' : ''}{x.task ? `${x.task.title} · ` : ''}{x.b.project_name}</span></span>
-        </button>
-      ))}
+      {days.map(({ day, items: list }) => {
+        const d = new Date(`${day}T12:00:00`);
+        const rel = day === today ? 'Aujourd’hui' : day === localISO(tmr) ? 'Demain' : day < today ? 'En retard' : null;
+        return (
+          <div key={day} className={`ag-day-group ${day === today ? 'today' : ''} ${day < today ? 'past' : ''}`}>
+            <span className="ag-day"><b>{d.getDate()}</b>{d.toLocaleDateString('fr-FR', { weekday: 'short' })} {d.toLocaleDateString('fr-FR', { month: 'short' })}{rel && <em>{rel}</em>}</span>
+            <div className="ag-items">
+              {list.map((x, i) => (
+                <button key={i} type="button" className={`ag-row k-${x.kind}`} onClick={() => open(x.b.id)}>
+                  <span className="ag-ic"><Icon name={KIND[x.kind][1]} size={14} /></span>
+                  <span style={{ minWidth: 0 }}><b>{KIND[x.kind][0]}</b>
+                    <span className="small muted"> · {x.kind === 'oral' ? fmtOral(x.b).replace(/^.*? à /, '') + ' · ' : ''}{x.task ? `${x.task.title} · ` : ''}{x.b.project_name}</span></span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -15,7 +15,7 @@ function Toggle({ label, hint, checked, onChange }) {
 }
 
 export default function Profile() {
-  const { me, run, toast, prefs } = useApp();
+  const { me, run, toast, prefs, startTour } = useApp();
   const [f, setF] = useState({ full_name: me.full_name, job_title: me.job_title || '', birth_date: me.birth_date || '' });
   const [note, setNote] = useState(me.presence_note || '');
   const [pw, setPw] = useState({ current: '', next: '', next2: '' });
@@ -79,6 +79,10 @@ export default function Profile() {
             <Toggle label="Sons" hint="Notifications, messages envoyés, la voix de Brio, Pong" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
             <Toggle label="Confettis" hint="Pour fêter les envois et validations" checked={prefs.confetti !== false} onChange={(v) => setPref('confetti', v)} />
             <Toggle label="Affichage compact" hint="Plus d’informations à l’écran" checked={!!prefs.compact} onChange={(v) => setPref('compact', v)} />
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <Btn small onClick={startTour}><Icon name="star" size={14} /> Revoir la visite guidée</Btn>
+              <Btn small kind="ghost" onClick={() => window.dispatchEvent(new Event('factorama:shortcuts'))}><Icon name="compass" size={14} /> Raccourcis clavier</Btn>
+            </div>
           </div>
           <div className="card card-pad stack">
             <h2>Mot de passe</h2>

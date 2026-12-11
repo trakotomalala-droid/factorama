@@ -111,6 +111,22 @@ export function TimerWidget({ compact }) {
   );
 }
 
+/** Le chrono flotte en bas à gauche quand une fiche projet est ouverte : il reste visible et se met en pause d'un clic. */
+export function FloatingTimer() {
+  const { me, data, run, clientName } = useApp();
+  const now = useNow(15000);
+  const running = data.time.find((t) => t.user_id === me.id && t.started_at && !t.ended_at);
+  if (!running) return null;
+  const rb = data.briefs.find((b) => b.id === running.brief_id);
+  return (
+    <div className="timer-float" role="status" aria-label="Chrono en cours">
+      <span className="rec" aria-hidden="true" />
+      <span className="tf-txt"><b className="num">{fmtMinutes(entryMinutes(running, now))}</b><small>{rb ? `${rb.project_name} · ${clientName(rb.client_id)}` : running.activity}</small></span>
+      <button type="button" className="icon-btn" title="Mettre en pause" aria-label="Mettre le chrono en pause" onClick={() => run(() => api.stopTimer(), 'Chrono en pause, temps enregistré')}><Icon name="pause" size={14} /></button>
+    </div>
+  );
+}
+
 function PresenceSelect() {
   const { me, run } = useApp();
   return (
@@ -144,6 +160,9 @@ export default function Sidebar({ view }) {
           {unread > 0 && <span className="dot num">{unread > 99 ? '99+' : unread}</span>}
         </button>
       </div>
+      <button type="button" className="search-btn" onClick={() => window.dispatchEvent(new Event('factorama:search'))} title="Recherche éclair (Ctrl + K ou /)">
+        <Icon name="search" size={16} /><span>Rechercher…</span><kbd>Ctrl K</kbd>
+      </button>
       {NAV[me.role].filter((x) => x[4] === 'cta').map(([v, label, icon]) => (
         <button key={v} type="button" className={`nav-cta ${view === v ? 'on' : ''}`} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined}><Icon name={icon} size={18} /> {label}</button>
       ))}

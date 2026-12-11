@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { useApp } from '../App.jsx';
+import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { TIMELINE } from '../lib/activity.js';
 import { copyText, download } from '../lib/browser.js';
@@ -193,7 +193,7 @@ function Timeline({ b }) {
 }
 
 export default function BriefDrawer({ id, onClose }) {
-  const { me, data, people, clientName, run, celebrate, go, toast } = useApp();
+  const { me, data, people, clientName, run, celebrate, go, toast, view } = useApp();
   const b = data.briefs.find((x) => x.id === id);
   const [retouche, setRetouche] = useState('');
   const [modal, setModal] = useState(null);
@@ -283,10 +283,14 @@ export default function BriefDrawer({ id, onClose }) {
 
   return (
     <>
-      <div className="scrim" onClick={onClose} />
+      <div className="scrim" role="presentation" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Brief ${b.project_name}`}>
         <div className="d-head">
-          <div className="spread"><span className="eyebrow">{dossierLabel(b)} · {clientName(b.client_id)} · {BRIEF_KINDS[b.kind]?.short || 'Brief'}{b.template_name ? ` · modèle ${b.template_name}` : ''}</span>
+          <div className="spread"><nav className="crumbs" aria-label="Vous êtes ici">
+            <button type="button" onClick={onClose}><Icon name="back" size={13} /> {(NAV[me.role].find((x) => x[0] === view) || [null, 'Retour'])[1]}</button>
+            <span aria-hidden="true">›</span><span>{clientName(b.client_id)}</span>
+            <span aria-hidden="true">›</span><span aria-current="page">{dossierLabel(b)} · {BRIEF_KINDS[b.kind]?.short || 'Brief'}{b.template_name ? ` · modèle ${b.template_name}` : ''}</span>
+          </nav>
             <span className="row" style={{ gap: 6 }}>
               {b.status !== 'brouillon' && <button type="button" className="icon-btn" title="Rapport du projet (PDF)" aria-label="Rapport du projet en PDF" onClick={report}><Icon name="file" size={15} /></button>}
               <button type="button" className="icon-btn" title="Copier le brief en texte" aria-label="Copier le brief en texte" onClick={async () => { await copyText(txt()); toast('Brief copié'); }}><Icon name="copy" size={15} /></button>

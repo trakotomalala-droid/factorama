@@ -34,23 +34,48 @@ const TIPS = {
   accounts: ['Créez un compte par personne avec un mot de passe provisoire : il devra le changer à la première connexion.'],
 };
 
-/** La bulle des nouveautés : les 6 dernières, et un clic mène directement au bon écran. */
-function NewsBubble({ counts, onClose }) {
-  const { me, data, people, go, open, reload, toggleNotifs } = useApp();
+/** Toutes les nouveautés (messages non lus par canal, notifications non lues), les plus récentes d'abord. */
+function useNews(counts) {
+  const { me, data, people, go, open, reload } = useApp();
   const chats = Object.entries(counts).map(([ch, n]) => {
     const last = data.messages.filter((m) => m.channel === ch && m.author_id !== me.id && m.kind !== 'system').reduce((a, m) => (!a || m.created_at > a.created_at ? m : a), null);
     const who = first(people(last?.author_id)?.full_name);
     return {
-      id: `chat-${ch}`, at: last?.created_at || '', icon: 'chat', hot: true,
+      id: `chat-${ch}`, key: `chat-${ch}-${last?.id || n}`, chat: true, at: last?.created_at || '', icon: 'chat', hot: true,
       title: `${n > 1 ? `${n} nouveaux messages` : 'Nouveau message'} · ${channelLabel(ch, people, me.id)}`,
       text: last ? `${who ? `${who} : ` : ''}${last.gif ? 'un GIF' : last.body}` : '',
       go: () => go('chat', { channel: ch }),
     };
   });
   const notifs = data.notifications.filter((n) => !n.read).map((n) => ({
-    id: n.id, at: n.created_at, icon: ICON[n.kind] || 'bell', hot: n.kind === 'oral', title: n.body, text: '', go: () => openNotif(n, { data, go, open, reload }),
+    id: n.id, key: `n-${n.id}`, at: n.created_at, icon: ICON[n.kind] || 'bell', hot: n.kind === 'oral', title: n.body, text: '', go: () => openNotif(n, { data, go, open, reload }),
   }));
-  const all = [...chats, ...notifs].sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { notifs, all: [...chats, ...notifs].sort((a, b) => (a.at < b.at ? 1 : -1)) };
+}
+
+/** Les petites alertes de Brio : en bas de l'écran, elles partent seules et ne cachent pas le travail. */
+function BrioToasts({ toasts, dismiss }) {
+  if (!toasts.length) return null;
+  return (
+    <div className="brio-toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.key} className={`brio-toast ${t.hot ? 'hot' : ''}`}>
+          <button type="button" className="bt-main" onClick={() => { dismiss(t.key); t.go?.(); }}>
+            <span className="ico"><Icon name={t.icon} size={14} /></span>
+            <span className="txt"><b>{t.title}</b>{t.text && <span>{t.text}</span>}</span>
+          </button>
+          <button type="button" className="bt-x" aria-label="Fermer l’alerte" onClick={() => dismiss(t.key)}><Icon name="x" size={12} /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** La bulle des nouveautés (au clic sur Brio) : les 6 dernières, et un clic mène directement au bon écran. */
+function NewsBubble({ counts, onClose }) {
+  const { reload, toggleNotifs } = useApp();
+  const { notifs, all } = useNews(counts);
+
   const list = all.slice(0, 6);
   return (
     <div className="mascot-bubble news" role="dialog" aria-label="Les nouveautés de Brio">
@@ -169,16 +194,31 @@ export default function Mascot({ view, event, shift }) {
   const counts = useMemo(() => unreadCounts(data, me), [data, me]);
   const chatUnread = totalUnread(counts);
   const alert = unread + chatUnread > 0;
-  // La bulle des nouveautés s'ouvre toute seule quand quelque chose arrive (pas sur la page Messages).
+  // Quand quelque chose arrive, Brio montre une petite alerte en bas (3 au plus) au lieu d'ouvrir sa grande bulle.
   const [news, setNews] = useState(false);
   const total = unread + chatUnread;
-  const seen = useRef(0); // à la connexion, s’il y a des nouveautés, la bulle les montre tout de suite
+  const { all: newsAll } = useNews(counts);
+  const [toasts, setToasts] = useState([]);
+  const known = useRef(null);
   const hover = useRef(false);
+  const dismiss = (key) => setToasts((l) => l.filter((t) => t.key !== key));
   useEffect(() => {
-    if (total > seen.current && !screen && view !== 'chat') setNews(true);
-    if (!total) setNews(false);
-    seen.current = total;
-  }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+    const keys = new Set(newsAll.map((x) => x.key));
+    if (known.current === null) {
+      // À la connexion : une seule alerte qui résume, si besoin.
+      if (newsAll.length) setToasts([{ key: 'hello', icon: 'bell', title: `${newsAll.length} nouveauté${newsAll.length > 1 ? 's' : ''} depuis votre dernière visite`, text: 'Cliquez ici ou sur Brio pour les voir.', go: () => setNews(true) }]);
+    } else if (!screen) {
+      const fresh = newsAll.filter((x) => !known.current.has(x.key) && !(x.chat && view === 'chat'));
+      if (fresh.length) setToasts((l) => [...fresh.slice(0, 3), ...l.filter((t) => !fresh.some((f) => f.id === t.id))].slice(0, 3));
+    }
+    known.current = keys;
+    if (!total) { setNews(false); setToasts((l) => l.filter((t) => t.key !== 'hello')); }
+  }, [newsAll.map((x) => x.key).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!toasts.length) return undefined;
+    const t = setTimeout(() => { if (!hover.current) setToasts((l) => l.slice(0, -1)); }, 6500);
+    return () => clearTimeout(t);
+  }, [toasts]);
   useEffect(() => {
     if (!news) return undefined;
     const t = setInterval(() => { if (!hover.current) setNews(false); }, 15000);
@@ -228,7 +268,7 @@ export default function Mascot({ view, event, shift }) {
 
   const click = () => {
     voice();
-    if (alert && !open) { setNews((x) => !x); return; }
+    if (alert && !open) { setToasts([]); setNews((x) => !x); return; }
     setOpen((o) => !o); setSay(null); setMood((m) => (m === 'accueil' ? 'neutre' : 'accueil')); setPlay((p) => p + 1);
   };
 
@@ -237,6 +277,7 @@ export default function Mascot({ view, event, shift }) {
     <>
       <div className={`mascot ${shift ? 'shift' : ''} ${view === 'chat' ? 'lift' : ''} ${alert ? 'alert' : ''}`} onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }}>
         {news && alert && !open && <NewsBubble counts={counts} onClose={() => setNews(false)} />}
+        {!news && !open && <BrioToasts toasts={toasts} dismiss={dismiss} />}
         {open && (
           <div className={`mascot-bubble ${mood === 'erreur' ? 'err' : ''}`} role="status">
             <span className="who">{NAME}</span>

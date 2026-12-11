@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { dossierLabel, fmtOral, isDone, searchText } from '../lib/utils.js';
-import { OralTag } from '../components/Planning.jsx';
-import { Avatars, Btn, Due, Empty, Icon, StatusPill, TypeTags } from '../components/ui.jsx';
+import { Avatars, Btn, Due, Empty, Icon, NumberTicker, StatusPill, TypeTags } from '../components/ui.jsx';
 
 const ORDER = { relecture: 0, brouillon: 1, envoye: 2, en_cours: 3, livre: 4, termine: 5 };
 
@@ -32,6 +31,22 @@ export function UpcomingOrals({ briefs }) {
   )), hidden > 0 && <button key="more" type="button" className="linkish small oral-more" onClick={() => setAll(true)}><Icon name="mic" size={13} /> {hidden} autre{hidden > 1 ? 's' : ''} brief{hidden > 1 ? 's' : ''} ora{hidden > 1 ? 'ux' : 'l'} d’ici demain : tout voir</button>];
 }
 
+/** Un seul statut par ligne : l'urgence et le brief oral deviennent de petites icônes, détaillées au survol. */
+export function StatusFlags({ b }) {
+  if (isDone(b)) return null;
+  const urgent = b.priority === 'urgente';
+  const oral = b.oral_at && b.status !== 'brouillon' && !b.oral_done_at;
+  const mins = oral ? Math.round((new Date(b.oral_at).getTime() - Date.now()) / 60000) : 0;
+  const soon = oral && mins <= 60 && mins > -120;
+  return (
+    <span className="flags">
+      {urgent && <span className="flag t-warn" title="Urgent" aria-label="Urgent"><Icon name="bolt" size={12} /></span>}
+      {oral && <span className={`flag ${soon ? 't-crit' : 't-accent'}`} title={`Brief oral : ${fmtOral(b)}`} aria-label={`Brief oral : ${fmtOral(b)}`}><Icon name="mic" size={12} /></span>}
+      {b.oral_done_at && b.status !== 'brouillon' && <span className="flag t-good" title="Brief oral fait" aria-label="Brief oral fait"><Icon name="check" size={12} /></span>}
+    </span>
+  );
+}
+
 export function BriefRows({ list, showAuthor }) {
   const { people, clientName, open } = useApp();
   return list.map((b) => (
@@ -39,7 +54,7 @@ export function BriefRows({ list, showAuthor }) {
       <span style={{ minWidth: 0 }}><b>{b.project_name}</b><span className="sub">{clientName(b.client_id)} · {dossierLabel(b)}{showAuthor ? ` · ${people(b.created_by)?.full_name || ''}` : ''}</span></span>
       <TypeTags types={b.types} kind={b.kind} />
       <Due date={b.deadline} done={isDone(b)} />
-      <span className="row" style={{ flexWrap: 'wrap', gap: 4 }}><StatusPill status={b.status} />{b.priority === 'urgente' && !isDone(b) && <span className="pill t-warn">Urgent</span>}<OralTag b={b} /></span>
+      <span className="row status-cell"><StatusPill status={b.status} /><StatusFlags b={b} /></span>
       {b.assignees.length ? <Avatars people={b.assignees.map(people)} /> : <span className="faint">—</span>}
     </button>
   ));
@@ -71,7 +86,7 @@ export default function ComDashboard() {
       <div className="stats">
         {stats.map(([k, label, color, icon]) => (
           <button key={k} type="button" className={`stat c-${color} ${k === 'relecture' && toValidate ? 'hot' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(filter === k ? null : k)}>
-            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num">{mine.filter((b) => b.status === k).length}</b><span>{label}</span>
+            <span className="stat-ic"><Icon name={icon} size={16} /></span><b className="num"><NumberTicker value={mine.filter((b) => b.status === k).length} /></b><span>{label}</span>
           </button>
         ))}
       </div>

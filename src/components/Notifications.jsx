@@ -34,7 +34,7 @@ export default function Notifications({ onClose }) {
 
   return (
     <>
-      <div className="scrim" style={{ background: 'transparent', backdropFilter: 'none' }} onClick={onClose} />
+      <div className="scrim" role="presentation" style={{ background: 'transparent', backdropFilter: 'none' }} onClick={onClose} />
       <div className="card notif-panel" role="dialog" aria-label="Notifications">
         <div className="spread" style={{ padding: '6px 10px 10px' }}>
           <h2>Notifications</h2>
