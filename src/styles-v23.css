@@ -1,0 +1,114 @@
+/* =====================================================================================
+ * v2.3 : mode sombre « menu de jeu » (inspiré des menus FC) et couleur d'accent personnelle.
+ * --acc : la couleur choisie dans Mon espace (rouge Facto par défaut). Elle remplace le rouge partout,
+ * sauf dans le logo Facto, qui reste rouge (ou devient blanc) et s'illumine en mode sombre.
+ * ===================================================================================== */
+:root { --acc: #E9473F; }
+:root[data-accent] {
+  --pink: var(--acc);
+  --pink-deep: color-mix(in srgb, var(--acc) 78%, #000);
+  --pink-soft: color-mix(in srgb, var(--acc) 12%, #fff);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0D0C10; --surface: #17151B; --sunk: #201D25; --glass: rgba(23, 21, 27, .78);
+  --line: rgba(255, 255, 255, .07); --line-strong: rgba(255, 255, 255, .14);
+  --ink: #F5F2F4; --muted: #ABA3AE; --faint: #7A7280;
+  --pink: color-mix(in srgb, var(--acc) 88%, #fff);
+  --pink-deep: color-mix(in srgb, var(--acc) 55%, #fff);
+  --pink-soft: color-mix(in srgb, var(--acc) 18%, #121015);
+  --glow: color-mix(in srgb, var(--acc) 55%, transparent);
+  --glow-soft: color-mix(in srgb, var(--acc) 22%, transparent);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 18px 50px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+
+/* Le fond : nuit profonde, deux halos de la couleur d'accent et de fins rayons de lumière en biais. */
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(1100px 700px at 100% -10%, color-mix(in srgb, var(--acc) 26%, transparent), transparent 62%),
+    radial-gradient(900px 700px at -10% 110%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, .018) 0 2px, transparent 2px 46px),
+    linear-gradient(160deg, #121017, #0B0A0D 60%);
+  background-attachment: fixed;
+}
+:root[data-theme='dark'] body::before {
+  content: ''; position: fixed; inset: -20% -10% auto auto; width: 60vw; height: 140vh; pointer-events: none; z-index: -1;
+  background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--acc) 10%, transparent) 50%, transparent 60%);
+  transform: rotate(8deg); animation: fc-beam 14s ease-in-out infinite alternate; opacity: .9;
+}
+@keyframes fc-beam { from { transform: translateX(-12vw) rotate(8deg); } to { transform: translateX(8vw) rotate(8deg); } }
+
+/* La barre de gauche : verre fumé et liseré lumineux. */
+:root[data-theme='dark'] .side { background: linear-gradient(180deg, rgba(26, 23, 31, .86), rgba(15, 13, 18, .9)); border-color: var(--line); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--acc) 30%, transparent), 0 20px 60px rgba(0, 0, 0, .5); }
+:root[data-theme='dark'] .nav button { color: var(--muted); transition: background .18s, color .18s, box-shadow .18s, transform .18s; }
+:root[data-theme='dark'] .nav button:hover { background: rgba(255, 255, 255, .04); color: var(--ink); transform: translateX(2px); }
+:root[data-theme='dark'] .nav button[aria-current='page'] {
+  color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 34%, transparent), color-mix(in srgb, var(--acc) 6%, transparent) 75%, transparent);
+  box-shadow: inset 3px 0 0 var(--acc), -6px 0 18px -6px var(--glow);
+}
+:root[data-theme='dark'] .nav button[aria-current='page'] .ni { background: var(--acc); color: #fff; box-shadow: 0 0 16px var(--glow); }
+
+/* Le logo Facto : rouge qui s'illumine (par défaut) ou blanc lumineux. */
+:root[data-theme='dark'] .brand-mark img { filter: drop-shadow(0 0 6px rgba(233, 71, 63, .85)) drop-shadow(0 0 18px rgba(233, 71, 63, .55)); animation: logo-glow 4s ease-in-out infinite; }
+:root[data-theme='dark'][data-logo='blanc'] .brand-mark img { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(255, 255, 255, .8)) drop-shadow(0 0 16px color-mix(in srgb, var(--acc) 70%, transparent)); }
+@keyframes logo-glow { 0%, 100% { opacity: .92; } 50% { opacity: 1; filter: drop-shadow(0 0 9px rgba(233, 71, 63, 1)) drop-shadow(0 0 26px rgba(233, 71, 63, .7)); } }
+:root[data-theme='dark'][data-logo='blanc'] .brand-mark img { animation: none; }
+:root[data-theme='dark'] .brand-name { color: #fff; text-shadow: 0 0 18px var(--glow-soft); }
+
+/* Les cartes : surfaces fumées, bord fin, et au survol un contour lumineux comme une tuile de menu. */
+:root[data-theme='dark'] .card { background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .01)), var(--surface); border-color: var(--line); }
+:root[data-theme='dark'] .card:is(a, button, [role='button']):hover,
+:root[data-theme='dark'] .list-row:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 70%, transparent), 0 0 26px var(--glow-soft), var(--shadow); }
+:root[data-theme='dark'] .bcard:hover, :root[data-theme='dark'] .lcard:hover { box-shadow: 0 0 0 1.5px var(--acc), 0 0 30px var(--glow), 0 22px 50px rgba(0, 0, 0, .6); }
+
+/* Les boutons : l'action principale brille. */
+:root[data-theme='dark'] .btn { border-color: var(--line-strong); color: var(--ink); background: rgba(255, 255, 255, .03); }
+:root[data-theme='dark'] .btn:hover { border-color: color-mix(in srgb, var(--acc) 70%, #fff); box-shadow: 0 0 16px var(--glow-soft); }
+:root[data-theme='dark'] .btn.dark, :root[data-theme='dark'] .btn.pink {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 85%, #fff), var(--acc)); border-color: transparent; color: #fff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 50%, #fff) inset, 0 6px 22px var(--glow);
+}
+:root[data-theme='dark'] .btn.dark:hover, :root[data-theme='dark'] .btn.pink:hover { box-shadow: 0 0 0 1px #fff inset, 0 0 30px var(--glow); transform: translateY(-1px); }
+:root[data-theme='dark'] .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+:root[data-theme='dark'] .btn.ghost:hover { background: rgba(255, 255, 255, .06); color: #fff; box-shadow: none; }
+:root[data-theme='dark'] .btn.dark.arrow .circle { background: rgba(0, 0, 0, .25); color: #fff; }
+
+/* Onglets, pastilles et champs */
+:root[data-theme='dark'] .tabs { background: rgba(255, 255, 255, .04); }
+:root[data-theme='dark'] .tabs button[aria-pressed='true'], :root[data-theme='dark'] .chip[aria-pressed='true'] { background: var(--acc); color: #fff; box-shadow: 0 0 16px var(--glow); }
+:root[data-theme='dark'] .input { background: rgba(255, 255, 255, .04); border-color: var(--line-strong); color: var(--ink); }
+:root[data-theme='dark'] .input:focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--glow-soft); }
+:root[data-theme='dark'] h1 { color: #fff; }
+:root[data-theme='dark'] ::selection { background: var(--acc); color: #fff; }
+
+/* Le choix de couleur dans Mon espace */
+.acc-pick { display: flex; flex-wrap: wrap; gap: 10px; }
+.acc-pick button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; position: relative; transition: transform .15s, box-shadow .15s; box-shadow: 0 2px 8px color-mix(in srgb, var(--c) 40%, transparent); }
+.acc-pick button:hover { transform: scale(1.12); }
+.acc-pick button[aria-pressed='true'] { border-color: var(--surface); box-shadow: 0 0 0 2px var(--c), 0 0 18px var(--c); }
+.acc-pick button[aria-pressed='true']::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: #fff; opacity: .9; }
+.theme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-card { border-radius: 16px; border: 2px solid var(--line); padding: 0; overflow: hidden; cursor: pointer; background: none; text-align: left; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.theme-card:hover { transform: translateY(-2px); }
+.theme-card[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 25%, transparent); }
+.theme-card .tc-view { display: block; height: 64px; position: relative; }
+.theme-card .tc-view.light { background: linear-gradient(135deg, #FBF7F6, #fff); }
+.theme-card .tc-view.dark { background: radial-gradient(120px 70px at 100% 0, color-mix(in srgb, var(--acc) 45%, transparent), transparent), repeating-linear-gradient(115deg, rgba(255, 255, 255, .04) 0 2px, transparent 2px 14px), #0D0C10; }
+.theme-card .tc-view i { position: absolute; left: 12px; right: 40%; height: 8px; border-radius: 4px; background: rgba(127, 127, 127, .25); }
+.theme-card .tc-view i:nth-child(1) { top: 14px; background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.theme-card .tc-view i:nth-child(2) { top: 30px; right: 25%; }
+.theme-card .tc-view i:nth-child(3) { top: 44px; right: 50%; }
+.theme-card b { display: block; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='dark'] body::before, :root[data-theme='dark'] .brand-mark img { animation: none !important; }
+}
+
+/* Petites retouches du mode sombre */
+:root[data-theme='dark'] .brio-toast, :root[data-theme='dark'] .mascot-bubble, :root[data-theme='dark'] .toast {
+  background: rgba(24, 21, 29, .94); color: var(--ink); border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  box-shadow: 0 0 24px var(--glow-soft), 0 18px 40px rgba(0, 0, 0, .6); backdrop-filter: blur(10px);
+}
+:root[data-theme='dark'] .brio-toast .bt-main, :root[data-theme='dark'] .brio-toast button { color: var(--ink); }
+:root[data-theme='dark'] .dc-btn { background: var(--sunk); border-color: var(--line-strong); color: var(--ink); }

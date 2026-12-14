@@ -119,6 +119,12 @@ export default function App() {
     document.documentElement.dataset.theme = prefs.theme === 'sombre' ? 'dark' : 'light';
     document.body.classList.toggle('compact', !!prefs.compact);
   }, [prefs.theme, prefs.compact]);
+  useEffect(() => {
+    const r = document.documentElement;
+    const acc = /^#[0-9a-f]{6}$/i.test(prefs.accent || '') ? prefs.accent : '';
+    if (acc && acc.toUpperCase() !== '#E9473F') { r.dataset.accent = '1'; r.style.setProperty('--acc', acc); } else { delete r.dataset.accent; r.style.removeProperty('--acc'); }
+    r.dataset.logo = prefs.logo === 'blanc' ? 'blanc' : 'rouge';
+  }, [prefs.accent, prefs.logo]);
   useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
