@@ -310,6 +310,7 @@ export function snapshot(mood = 'neutre', { width = 110, height = 100, outfit = 
   const { renderer, scene, b, camera, canvas } = shot;
   const s = Math.min(2, (window.devicePixelRatio || 1)) * 1.5;
   renderer.setPixelRatio(1); renderer.setSize(Math.round(width * s), Math.round(height * s), false);
+  renderer.toneMappingExposure = 1.02; // un peu moins lumineux : le blanc ne se perd pas sur un fond blanc
   pose(b, mood); b.setOutfit(outfit); b.root.rotation.y = mood === 'erreur' ? 0.25 : -0.3;
   // Brio remplit l'image : ≈ 4,6 de haut avec la place des bras levés.
   camera.aspect = width / height;
