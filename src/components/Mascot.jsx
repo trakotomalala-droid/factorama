@@ -10,6 +10,15 @@ import { BrioHead, DiamondGrid } from './BrioFace.jsx';
 import BrioOverlay, { gagMs, gagText, makeBag } from './BrioGags.jsx';
 import BrioLive from './BrioLive.jsx';
 import { BrioLive3D, useBrio3D } from './Brio3D.jsx';
+import { createTimeline } from 'animejs';
+
+/** L'animation de Brio selon le type de notification. */
+const REACT = {
+  task_done: 'party', validated: 'party', finished: 'party', task_delivered: 'party', delivered: 'party', dispatch_ok: 'party',
+  task_new: 'flyin', new_brief: 'flyin', dispatch: 'flyin', task: 'flyin', loop: 'flyin',
+  chat: 'message', dm: 'message', mention: 'message', message: 'message', post: 'point', oral: 'point', oral_ack: 'message',
+  modif: 'surprise', retouche: 'surprise', updated: 'surprise', badge: 'dance', birthday: 'dance', santa: 'dance', overtime: 'yawn',
+};
 import { brioOutfit } from './BrioLife.jsx';
 
 /*
@@ -45,14 +54,14 @@ function useNews(counts) {
     const last = data.messages.filter((m) => m.channel === ch && m.author_id !== me.id && m.kind !== 'system').reduce((a, m) => (!a || m.created_at > a.created_at ? m : a), null);
     const who = first(people(last?.author_id)?.full_name);
     return {
-      id: `chat-${ch}`, key: `chat-${ch}-${last?.id || n}`, chat: true, at: last?.created_at || '', icon: 'chat', hot: true,
+      id: `chat-${ch}`, key: `chat-${ch}-${last?.id || n}`, chat: true, kind: 'chat', at: last?.created_at || '', icon: 'chat', hot: true,
       title: `${n > 1 ? `${n} nouveaux messages` : 'Nouveau message'} · ${channelLabel(ch, people, me.id)}`,
       text: last ? `${who ? `${who} : ` : ''}${last.gif ? 'un GIF' : last.body}` : '',
       go: () => go('chat', { channel: ch }),
     };
   });
   const notifs = data.notifications.filter((n) => !n.read).map((n) => ({
-    id: n.id, key: `n-${n.id}`, at: n.created_at, icon: ICON[n.kind] || 'bell', hot: n.kind === 'oral', title: n.body, text: '', go: () => openNotif(n, { data, go, open, reload }),
+    id: n.id, key: `n-${n.id}`, kind: n.kind, at: n.created_at, icon: ICON[n.kind] || 'bell', hot: n.kind === 'oral', title: n.body, text: '', go: () => openNotif(n, { data, go, open, reload }),
   }));
   return { notifs, all: [...chats, ...notifs].sort((a, b) => (a.at < b.at ? 1 : -1)) };
 }
@@ -196,6 +205,32 @@ export default function Mascot({ view, event, shift }) {
   const [fail3d, setFail3d] = useState(false);
   const use3d = on3d && !fail3d;
   const ctl = useRef(null);
+  const root = useRef(null);
+  const flying = useRef(false);
+  /** Brio s'envole et fait un tour de l'écran, puis revient à sa place. */
+  const fly = (then) => {
+    const el = root.current; const c = ctl.current;
+    if (!el || !c || flying.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { if (then) c?.play(then); return; }
+    flying.current = true; setToasts([]);
+    const W = window.innerWidth; const H = window.innerHeight;
+    const r = () => Math.random();
+    const p1 = { x: -W * (0.25 + r() * 0.2), y: -H * (0.35 + r() * 0.2) };
+    const p2 = { x: -W * (0.5 + r() * 0.2), y: -H * (0.15 + r() * 0.2) };
+    const ms = 3600;
+    c.play('fly', ms - 200);
+    createTimeline({ defaults: { ease: 'inOutSine' } })
+      .add(el, { x: p1.x * 0.4, y: p1.y, rotate: -8, duration: ms * 0.3, ease: 'outQuad' })
+      .add(el, { x: p2.x, y: p2.y, rotate: 10, duration: ms * 0.3 })
+      .add(el, { x: p1.x, y: p1.y * 0.5, rotate: -6, duration: ms * 0.2 })
+      .add(el, { x: 0, y: 0, rotate: 0, duration: ms * 0.25, ease: 'inOutCubic' })
+      .then(() => { flying.current = false; el.style.transform = ''; if (then) setTimeout(() => ctl.current?.play(then), 500); });
+  };
+  const reactTo = (kind) => {
+    const k = REACT[kind] || 'bounce';
+    if (!use3d) { setIdle(k === 'party' ? 'idle-jump' : 'idle-wave'); setTimeout(() => setIdle(''), 1700); return; }
+    setAsleep(false); activity.current = Date.now();
+    if (k === 'flyin') fly('point'); else ctl.current?.play(k);
+  };
   const voice = () => { if (prefs.sounds !== false) ding('brio'); };
   // Les numéros de Brio (boire de l'eau et griller un circuit, partir en vacances, se recharger…) : jamais deux fois de suite le même.
   const [gag, setGag] = useState('');
@@ -238,7 +273,7 @@ export default function Mascot({ view, event, shift }) {
       if (newsAll.length) setToasts([{ key: 'hello', icon: 'bell', title: `${newsAll.length} nouveauté${newsAll.length > 1 ? 's' : ''} depuis votre dernière visite`, text: 'Cliquez ici ou sur Brio pour les voir.', go: () => setNews(true) }]);
     } else if (!screen) {
       const fresh = newsAll.filter((x) => !known.current.has(x.key) && !(x.chat && view === 'chat'));
-      if (fresh.length) setToasts((l) => [...fresh.slice(0, 3), ...l.filter((t) => !fresh.some((f) => f.id === t.id))].slice(0, 3));
+      if (fresh.length) { setToasts((l) => [...fresh.slice(0, 3), ...l.filter((t) => !fresh.some((f) => f.id === t.id))].slice(0, 3)); reactTo(fresh[0].kind); }
     }
     known.current = keys;
     if (!total) { setNews(false); setToasts((l) => l.filter((t) => t.key !== 'hello')); }
@@ -271,6 +306,7 @@ export default function Mascot({ view, event, shift }) {
 
   useEffect(() => { setTipIdx(0); }, [view]);
   useEffect(() => { if (idle) ctl.current?.play(idle); }, [idle]);
+  useEffect(() => { const on = (e) => reactTo(e.detail?.kind); window.addEventListener('factorama:brio-react', on); return () => window.removeEventListener('factorama:brio-react', on); });
 
   // Vie de Brio : un petit geste de temps en temps, une sieste si personne ne bouge, un réveil en douceur.
   useEffect(() => {
@@ -280,6 +316,7 @@ export default function Mascot({ view, event, shift }) {
     let t;
     const tick = () => {
       if (Date.now() - activity.current > 3 * 60e3) setAsleep(true);
+      else if (!document.hidden && prefs.brio_gags !== false && ctl.current && Math.random() < 0.12 && !document.querySelector('.mascot-bubble')) fly();
       else if (!document.hidden && prefs.brio_gags !== false && Math.random() < 0.45 && !document.querySelector('.mascot-bubble')) playGag(bag.current());
       else if (!document.hidden) { setIdle(IDLE[Math.floor(Math.random() * IDLE.length)]); setTimeout(() => setIdle(''), 1700); }
       t = setTimeout(tick, 16000 + Math.random() * 18000);
@@ -306,7 +343,7 @@ export default function Mascot({ view, event, shift }) {
   const shownMood = asleep ? 'attente' : alert && !say ? 'notification' : mood;
   return (
     <>
-      <div className={`mascot ${shift ? 'shift' : ''} ${view === 'chat' ? 'lift' : ''} ${alert ? 'alert' : ''}`} onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }}>
+      <div ref={root} className={`mascot ${shift ? 'shift' : ''} ${view === 'chat' ? 'lift' : ''} ${alert ? 'alert' : ''}`} onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }}>
         {news && alert && !open && <NewsBubble counts={counts} onClose={() => setNews(false)} />}
         {!news && !open && <BrioToasts toasts={toasts} dismiss={dismiss} />}
         {open && (

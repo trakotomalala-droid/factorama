@@ -53,8 +53,9 @@ export function createLive(canvas, { onReady } = {}) {
   const ro = new ResizeObserver(frame); ro.observe(canvas);
 
   // Il suit la souris des yeux (et un peu de la tête).
-  const look = { x: 0, y: 0 }; const extra = { hx: 0, hy: 0, turn: 0 };
+  const look = { x: 0, y: 0 }; const extra = { hx: 0, hy: 0, turn: 0 }; let moved = 0;
   const onMove = (e) => {
+    moved = performance.now();
     const r = canvas.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height * 0.45;
     look.x = Math.max(-1, Math.min(1, (e.clientX - cx) / 500)); look.y = Math.max(-1, Math.min(1, (e.clientY - cy) / 400));
   };
@@ -77,7 +78,7 @@ export function createLive(canvas, { onReady } = {}) {
     const id = Symbol('move'); current = id; busy += 1;
     try { await fn(); } catch { /* geste interrompu */ }
     busy -= 1;
-    if (current === id && !disposed) { reset(); b.setProp('casque', false); b.setProp('eclair', false); if (!asleep) b.setEyes(mood === 'attente' ? 'round' : MOOD_EYES[mood] || 'round'); }
+    if (current === id && !disposed) { reset(); b.setProp('casque', false); b.setProp('eclair', false); b.setProp('jet', false); if (!asleep) b.setEyes(mood === 'attente' ? 'round' : MOOD_EYES[mood] || 'round'); }
   };
   const arms = (l, r, ms, ease = 'inOutSine') => [
     animate(armL.rotation, { z: l, duration: ms, ease }), animate(armR.rotation, { z: r, duration: ms, ease }),
@@ -190,6 +191,45 @@ export function createLive(canvas, { onReady } = {}) {
     },
     shiver: async () => { b.setEyes('sad'); arms(-0.1, 0.1, 300); animate(bodyPivot.position, { x: [0, 0.05, -0.05, 0], duration: 120, loop: 28 }); await wait(3500); },
   };
+  // Fête : tâche terminée, validation, livraison.
+  M.party = async () => {
+    b.setEyes('star');
+    await done(createTimeline()
+      .add(bodyPivot.scale, { y: 0.8, x: 1.1, z: 1.1, duration: 140, ease: 'outQuad' })
+      .add(bodyPivot.position, { y: 2.2, duration: 380, ease: 'outCubic' })
+      .add(bodyPivot.scale, { y: 1.08, x: 0.95, z: 0.95, duration: 160 }, '<<')
+      .add(armL.rotation, { z: -2.7, duration: 260, ease: 'outBack(2)' }, '<<').add(armR.rotation, { z: 2.7, duration: 260, ease: 'outBack(2)' }, '<<')
+      .add(bodyPivot.rotation, { x: -Math.PI * 2, duration: 640, ease: 'inOutCubic' }, '<<')
+      .add(bodyPivot.position, { y: 0, duration: 360, ease: 'inQuad' })
+      .add(bodyPivot.scale, { y: 0.86, x: 1.08, z: 1.08, duration: 110 })
+      .add(bodyPivot.scale, { y: 1, x: 1, z: 1, duration: 520, ease: 'outElastic(1, .45)' }));
+    bodyPivot.rotation.x = 0;
+    await M.dance();
+  };
+  // En vol : réacteurs allumés, penché en avant, bras en arrière (le déplacement à l'écran est fait par la page).
+  M.fly = async (ms = 3200) => {
+    b.setProp('jet', true); b.setEyes('happy');
+    animate(bodyPivot.position, { y: 0.6, duration: 300, ease: 'outQuad' });
+    animate(bodyPivot.rotation, { x: 0.35, duration: 400, ease: 'outQuad' });
+    arms(-0.9, 0.9, 300, 'outBack(2)');
+    const wob = animate(bodyPivot.rotation, { z: [-0.12, 0.12], duration: 420, loop: true, alternate: true, ease: 'inOutSine' });
+    await wait(ms);
+    wob.pause(); b.setProp('jet', false);
+    await done(createTimeline().add(bodyPivot.position, { y: 0, duration: 300, ease: 'inQuad' }).add(bodyPivot.rotation, { x: 0, z: 0, duration: 300 }, '<<')
+      .add(bodyPivot.scale, { y: 0.88, x: 1.06, z: 1.06, duration: 110 }).add(bodyPivot.scale, { y: 1, x: 1, z: 1, duration: 480, ease: 'outElastic(1, .5)' }));
+  };
+  // Nouvelle tâche dispo : il montre la cloche du doigt et sautille.
+  M.point = async () => {
+    b.setEyes('round');
+    await done(createTimeline()
+      .add(armR.rotation, { z: 2.0, x: -0.5, duration: 260, ease: 'outBack(2)' })
+      .add(extra, { hy: 0.5, hx: -0.15, duration: 260 }, '<<')
+      .add(bodyPivot.position, { y: [0, 0.35, 0], duration: 360, ease: 'outQuad' })
+      .add(bodyPivot.position, { y: [0, 0.35, 0], duration: 360, ease: 'outQuad' })
+      .add(armR.rotation, { z: [2.0, 2.3, 2.0], duration: 500 }));
+  };
+  // Un message : il lit en penchant la tête, content.
+  M.message = async () => { b.setEyes('happy'); await done(createTimeline().add(head.rotation, { z: [0, 0.2, -0.1, 0], duration: 800, ease: 'inOutSine' }).add(bodyPivot.position, { y: [0, 0.3, 0], duration: 380, ease: 'outQuad' }, '<<')); };
   M.surprise = () => done(createTimeline()
     .add(eyes.scale, { x: 1.5, y: 1.5, duration: 220, ease: 'outBack(3)' })
     .add(head.position, { y: 3.0, duration: 220, ease: 'outBack(3)' }, '<<')
@@ -217,8 +257,10 @@ export function createLive(canvas, { onReady } = {}) {
     raf = requestAnimationFrame(loop);
     if (document.hidden) return;
     const t = (performance.now() - t0) / 1000;
-    if (t - last < 1 / 30) return; last = t;
-    const lx = asleep ? 0 : look.x; const ly = asleep ? 0 : look.y;
+    last = t;
+    // Il suit la souris seulement pendant qu'elle bouge, puis regarde de nouveau devant lui.
+    const follow = !asleep && !busy && performance.now() - moved < 1600;
+    const lx = follow ? look.x : 0; const ly = follow ? look.y : 0;
     head.rotation.y += ((lx * 0.5 + extra.hy) - head.rotation.y) * 0.12;
     head.rotation.x += ((ly * 0.22 + extra.hx + (asleep ? 0.28 : 0)) - head.rotation.x) * 0.12;
     if (!busy) {
@@ -228,6 +270,7 @@ export function createLive(canvas, { onReady } = {}) {
       armL.rotation.z = armL.userData.rest - Math.sin(t * 1.8) * 0.05; armR.rotation.z = armR.userData.rest + Math.sin(t * 1.8) * 0.05;
       if (!asleep) head.rotation.z = Math.sin(t * 1.1) * 0.035;
     }
+    if (props.jet.visible) props.jet.children.forEach((c, i) => { c.scale.y = 0.75 + Math.random() * 0.5; c.scale.x = c.scale.z = 0.9 + (i % 2) * 0.1 + Math.random() * 0.15; });
     if (outfits.drapeau.visible) { const f = outfits.drapeau.userData.flag; f.rotation.y = Math.sin(t * 4) * 0.25; }
     renderer.render(scene, camera);
   };
@@ -250,7 +293,8 @@ export function createLive(canvas, { onReady } = {}) {
       b.setOutfit(o);
       const g = outfits[o]; if (g) { g.scale.setScalar(0.01); animate(g.scale, { x: 1, y: 1, z: 1, duration: 700, ease: 'outElastic(1, .55)' }); }
     },
-    play(name) { const k = IDLE[name] || name; if (M[k] && !asleep) run(M[k]); },
+    play(name, arg) { const k = IDLE[name] || name; if (M[k] && !asleep) run(() => M[k](arg)); },
+    get busy() { return busy > 0; },
     poke() { run(M.surprise); },
     dispose() {
       disposed = true; cancelAnimationFrame(raf); clearTimeout(blinkT); ro.disconnect(); window.removeEventListener('pointermove', onMove);
@@ -310,7 +354,6 @@ export function snapshot(mood = 'neutre', { width = 110, height = 100, outfit = 
   const { renderer, scene, b, camera, canvas } = shot;
   const s = Math.min(2, (window.devicePixelRatio || 1)) * 1.5;
   renderer.setPixelRatio(1); renderer.setSize(Math.round(width * s), Math.round(height * s), false);
-  renderer.toneMappingExposure = 1.02; // un peu moins lumineux : le blanc ne se perd pas sur un fond blanc
   pose(b, mood); b.setOutfit(outfit); b.root.rotation.y = mood === 'erreur' ? 0.25 : -0.3;
   // Brio remplit l'image : ≈ 4,6 de haut avec la place des bras levés.
   camera.aspect = width / height;

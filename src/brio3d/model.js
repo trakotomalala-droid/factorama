@@ -51,8 +51,8 @@ const haloTexture = (() => {
  * Renvoie { root, parts, setEyes, setOutfit, setProp }.
  */
 export function buildBrio({ square = false } = {}) {
-  const white = new THREE.MeshPhysicalMaterial({ color: 0xf7f7f9, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.3 });
-  const red = new THREE.MeshPhysicalMaterial({ color: RED, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.2 });
+  const white = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0x3a383c, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.3 }); // blanc éclatant, ombres douces
+  const red = new THREE.MeshPhysicalMaterial({ color: RED, emissive: 0x3a0a08, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.2 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x050507, roughness: 0.08, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xE6F7FF });
   const dark = new THREE.MeshPhysicalMaterial({ color: 0x1C1A1D, roughness: 0.4, clearcoat: 0.6 });
@@ -164,6 +164,14 @@ export function buildBrio({ square = false } = {}) {
     for (const [x, y, s] of [[-1.3, 1.0, 1], [1.35, 0.6, 0.8]]) { const b = new THREE.Mesh(new THREE.ShapeGeometry(bolt), m); b.position.set(x, y, 0.6); b.scale.setScalar(s); g.add(b); }
     props.eclair = g; head.add(g);
   }
+  { // réacteurs sous les pieds, pour voler
+    const g = new THREE.Group(); const flame = new THREE.MeshBasicMaterial({ color: 0xFFB020, transparent: true, opacity: 0.9 }); const core = new THREE.MeshBasicMaterial({ color: 0xFFF3C4 });
+    for (const x of [-0.5, 0.5]) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 16).rotateX(Math.PI), flame); f.position.set(x, -0.45, 0); g.add(f);
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.5, 12).rotateX(Math.PI), core); c.position.set(x, -0.25, 0); g.add(c);
+    }
+    props.jet = g; bodyPivot.add(g);
+  }
   for (const o of Object.values(props)) o.visible = false;
   const setProp = (k, on) => { if (props[k]) props[k].visible = !!on; };
 
@@ -182,7 +190,8 @@ export function buildScene(renderer, { shadow = true } = {}) {
   if (shadow) { key.castShadow = true; key.shadow.mapSize.set(512, 512); key.shadow.radius = 6; Object.assign(key.shadow.camera, { left: -4, right: 4, top: 5, bottom: -3 }); }
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xffd1cc, 1.1); rim.position.set(-4, 3, -4); scene.add(rim);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const fill = new THREE.DirectionalLight(0xffffff, 0.9); fill.position.set(-1.5, 3, 8); scene.add(fill); // lumière de face : le blanc reste blanc
   if (shadow) { const g = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.16 })); g.receiveShadow = true; scene.add(g); }
   return scene;
 }
