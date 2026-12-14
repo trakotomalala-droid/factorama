@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { Brand } from '../components/Sidebar.jsx';
+import { BrioStill } from '../components/Brio3D.jsx';
 import { Btn, Icon } from '../components/ui.jsx';
 
 function DateCard({ line = 'Un bon jour pour un brief clair.' }) {
@@ -9,7 +10,7 @@ function DateCard({ line = 'Un bon jour pour un brief clair.' }) {
   const month = d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
   return (
     <div className="glass date-card">
-      <img className="date-brio" src="./brio/brio-accueil.svg" alt="Brio vous salue" width="170" height="155" />
+      <BrioStill className="date-brio" mood="accueil" alt="Brio vous salue" width="170" height="155" />
       <div className="big">{month.charAt(0).toUpperCase() + month.slice(1)}<span>{d.getFullYear()}</span></div>
       <p className="muted" style={{ maxWidth: 170 }}>
         {d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}

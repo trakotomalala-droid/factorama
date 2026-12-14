@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { ding } from '../lib/browser.js';
 import { BRIO_LABEL, BRIO_MOODS, EMOJIS, REACTIONS } from '../lib/constants.js';
 import { fmtDate, fmtDateTime } from '../lib/utils.js';
+import { BrioStill } from './Brio3D.jsx';
 import { Avatar, Icon } from './ui.jsx';
 
 export const gifSrc = (g) => (g?.startsWith('brio:') ? `./brio/brio-${g.slice(5)}.svg` : g?.startsWith('gif:') ? `/api/gifs/${g.slice(4)}` : null);
@@ -60,7 +61,7 @@ export function GifPicker({ onPick, onClose }) {
       {tab === 'brio' ? (
         <div className="gif-grid">
           {BRIO_MOODS.map((m) => (
-            <button key={m} type="button" onClick={() => onPick(`brio:${m}`)} title={BRIO_LABEL[m]}><img src={`./brio/brio-${m}.svg`} alt={BRIO_LABEL[m]} loading="lazy" /><span>{BRIO_LABEL[m]}</span></button>
+            <button key={m} type="button" onClick={() => onPick(`brio:${m}`)} title={BRIO_LABEL[m]}><BrioStill mood={m} width="72" height="66" alt={BRIO_LABEL[m]} /><span>{BRIO_LABEL[m]}</span></button>
           ))}
         </div>
       ) : (
@@ -169,7 +170,7 @@ export function MessageList({ messages, compact }) {
               <div className="msg-col">
                 {!grouped && <div className="meta">{author?.full_name || 'Ancien compte'} · {fmtDateTime(m.created_at)}</div>}
                 <div className={`bubble ${m.gif ? 'has-gif' : ''} ${big ? 'big-emoji' : ''}`}>
-                  {m.gif ? <img className="gif" src={gifSrc(m.gif)} alt="GIF" loading="lazy" /> : <RichText text={m.body} people={data.users} />}
+                  {m.gif?.startsWith('brio:') ? <BrioStill className="gif" mood={m.gif.slice(5)} width="160" height="146" alt="Brio" /> : m.gif ? <img className="gif" src={gifSrc(m.gif)} alt="GIF" loading="lazy" /> : <RichText text={m.body} people={data.users} />}
                 </div>
                 {groups.length > 0 && (
                   <div className="reacts">

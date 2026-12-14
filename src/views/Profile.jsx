@@ -76,6 +76,7 @@ export default function Profile() {
               </select>
             </Field>
             <Toggle label="Brio, la mascotte" hint="Astuces, réactions animées, clic droit sur lui pour son grand écran (Pong…)" checked={prefs.brio !== false} onChange={(v) => setPref('brio', v)} />
+            {prefs.brio !== false && <Toggle label="Brio en 3D" hint="Brio en volume, qui vous suit des yeux. Coupez-le si l’ordinateur rame." checked={prefs.brio3d !== false} onChange={(v) => setPref('brio3d', v)} />}
             {prefs.brio !== false && <Toggle label="Les conseils de Brio" hint="Pause de midi, reprise à 13 h 30, boire de l’eau, se lever après 3 h, le froid du matin" checked={prefs.brio_tips !== false} onChange={(v) => setPref('brio_tips', v)} />}
             {prefs.brio !== false && <Toggle label="Les petits numéros de Brio" hint="Quand rien ne se passe, il boit, se recharge, part en vacances…" checked={prefs.brio_gags !== false} onChange={(v) => setPref('brio_gags', v)} />}
             <Toggle label="Cartes animées" hint="Reflets, halo et inclinaison des cartes projet au survol" checked={prefs.motion !== false} onChange={(v) => setPref('motion', v)} />

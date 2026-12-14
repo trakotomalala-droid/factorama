@@ -707,3 +707,15 @@
 .side-plan .ag-row .small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-split .cgrid:not(.urgent-grid) { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 @media (max-width: 1180px) { .board-split { grid-template-columns: 1fr; } .side-plan { position: static; max-height: none; } }
+
+/* ---------- v2.3 : Brio en 3D ---------- */
+.brio3d-live { position: absolute; left: 50%; bottom: -18px; width: 240px; height: 250px; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; }
+.brio3d-live.on { opacity: 1; }
+.brio3d-box { position: relative; }
+.mascot-btn.b3d { filter: none; }
+.mascot-btn.b3d .brio-body, .mascot-btn.b3d .brio-img, .mascot.alert .mascot-btn.b3d { animation: none !important; }
+.mascot.alert .mascot-btn.b3d { transform: none; }
+.mascot-btn.b3d:hover { transform: translateY(-2px); }
+.brio3d-face { opacity: 0; transition: opacity .25s; }
+.brio3d-face.on { opacity: 1; }
+img.brio3d-still { object-fit: contain; }

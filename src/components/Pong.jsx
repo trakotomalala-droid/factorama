@@ -6,6 +6,7 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ding } from '../lib/browser.js';
 import { Avatar, Btn, Icon } from './ui.jsx';
+import { BrioStill } from './Brio3D.jsx';
 import { BrioHead, SCREEN_TILT } from './BrioFace.jsx';
 
 const W = 480, H = 480, PW = 12, PH = 92, BALL = 14, WIN = 5, MARGIN = 30, EDGE = 34; // EDGE : coins arrondis de l'écran
@@ -196,7 +197,7 @@ function Game({ mode, gameId, opponent, onClose }) {
           <div className="pong-board">
             <span className="row" style={{ gap: 8 }}><Avatar person={me} small /><b>Vous</b><i className="pong-me" aria-hidden="true" /></span>
             <span className="pong-score num" aria-label={`Score : vous ${you}, ${themName} ${them}`}>{you} <i>·</i> {them}</span>
-            <span className="row" style={{ gap: 8 }}><b>{themName}</b>{mode === 'solo' ? <img src="./brio/brio-accueil.svg" alt="" width="34" height="31" /> : <Avatar person={opponent} small />}</span>
+            <span className="row" style={{ gap: 8 }}><b>{themName}</b>{mode === 'solo' ? <BrioStill mood="accueil" width="34" height="31" /> : <Avatar person={opponent} small />}</span>
           </div>
           {phase === 'end' && <p className="brio-cap-hello">{msg}</p>}
           {phase === 'waiting' && <p className="small muted">Une invitation a été envoyée à {first(opponent?.full_name)}.</p>}
@@ -252,7 +253,7 @@ export default function PongHub() {
     <>
       {invite && (
         <div className="pong-invite" role="alertdialog" aria-label="Invitation au Pong">
-          <img src="./brio/brio-notification.svg" alt="" width="64" height="58" />
+          <BrioStill mood="notification" width="64" height="58" />
           <div className="stack" style={{ gap: 6 }}>
             <b>{first(from?.full_name) || 'Un collègue'} vous défie au Pong ! 🏓</b>
             <span className="row" style={{ gap: 6 }}><Btn small kind="pink" onClick={() => window.__pongJoin(invite.id, invite.from)}>Jouer</Btn><Btn small kind="ghost" onClick={decline}>Pas maintenant</Btn></span>

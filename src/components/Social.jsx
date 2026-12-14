@@ -4,6 +4,7 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { MONTHS, POST_KIND } from '../lib/constants.js';
 import { todayISO } from '../lib/utils.js';
+import { BrioStill } from './Brio3D.jsx';
 import { Btn, Confetti, Icon } from './ui.jsx';
 
 /* Petits souvenirs propres à ce navigateur (jamais indispensables). */
@@ -51,7 +52,7 @@ export function BirthdayParty() {
       <Confetti />
       <div className="party-card" onClick={(e) => e.stopPropagation()}>
         <div className="party-balloons" aria-hidden="true"><span>🎈</span><span>🎂</span><span>🎉</span><span>🎈</span></div>
-        <img src="./brio/brio-succes.svg" alt="Brio fait la fête" width="220" height="200" className="party-brio" />
+        <BrioStill mood="succes" alt="Brio fait la fête" width="220" height="200" outfit="fete" className="party-brio" />
         <h1>Joyeux anniversaire, {firstName(me.full_name)} !</h1>
         <p className="muted">Toute l’équipe Facto pense à vous aujourd’hui. Brio a même mis son plus beau losange.</p>
         <Btn kind="dark" onClick={close}>Merci Brio ! 🎂</Btn>
@@ -70,7 +71,7 @@ export function Nudges() {
   if (!me.birth_date && !snoozed('nudge-anniv')) {
     return (
       <div className="nudge" role="note">
-        <img src="./brio/brio-accueil.svg" alt="" width="64" height="58" />
+        <BrioStill mood="accueil" width="64" height="58" />
         <div className="nudge-body">
           <b>C’est quand, votre anniversaire ?</b>
           <span className="small muted">Brio veut vous le souhaiter en grand. Le jour et le mois suffisent.</span>
@@ -88,7 +89,7 @@ export function Nudges() {
   if ((!me.avatar_path || age === null || age > 30) && !snoozed('nudge-photo')) {
     return (
       <div className="nudge" role="note">
-        <img src="./brio/brio-notification.svg" alt="" width="64" height="58" />
+        <BrioStill mood="notification" width="64" height="58" />
         <div className="nudge-body">
           <b>{me.avatar_path ? `Votre photo a ${age === null ? 'plus d’un mois' : `${Math.floor(age)} jours`}. On la change ?` : 'Et si vous mettiez une photo de profil ?'}</b>
           <span className="small muted">Déguisement, grimace, filtre absurde : plus c’est fou, plus c’est super. Brio adore.</span>

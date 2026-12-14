@@ -12,6 +12,7 @@ import { Composer, MessageList } from './Messages.jsx';
 import { CreaPick } from './Planning.jsx';
 import { useNow } from './Sidebar.jsx';
 import { ClientLogo } from './Social.jsx';
+import { BrioStill } from './Brio3D.jsx';
 import { Avatar, Btn, Field, Icon, Modal } from './ui.jsx';
 
 /* =========================================================================
@@ -522,7 +523,7 @@ export default function CardView({ id, onClose }) {
             </div>
           ) : (
             <div className="cv-z2-main cv-alldone">
-              <img src="./brio/brio-succes.svg" alt="" width="84" height="76" />
+              <BrioStill mood="succes" width="84" height="76" />
               <div><h2 className="cv-z2-title">{tasks.length ? 'Tout est livré !' : 'Pas encore de tâche'}</h2>
                 <p className="small">{tasks.length ? (isDone(b) ? 'Projet bouclé. La carte reste consultable.' : 'Le commercial valide ou demande une modif.') : isOwner ? 'Ajoutez la première tâche ci-dessous.' : 'Le commercial va ajouter les tâches.'}</p></div>
             </div>

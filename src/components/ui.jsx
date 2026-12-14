@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESENCE, STATUS, TYPES, BRIEF_KINDS } from '../lib/constants.js';
+import { BrioStill } from './Brio3D.jsx';
 import { dueInfo, initials } from '../lib/utils.js';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -109,7 +110,7 @@ export function Modal({ title, onClose, children, wide }) {
 }
 /** Écran vide : Brio explique et propose la bonne action. `small` pour l'intérieur d'une colonne. */
 export function Empty({ mood = 'neutre', children, small }) {
-  return <div className={`empty ${small ? 'small-empty' : ''}`}><img src={`./brio/brio-${mood}.svg`} alt="" width={small ? 72 : 110} height={small ? 66 : 100} />{children}</div>;
+  return <div className={`empty ${small ? 'small-empty' : ''}`}><BrioStill mood={mood} width={small ? 72 : 110} height={small ? 66 : 100} />{children}</div>;
 }
 
 /** Filtres en pastilles (un seul choix) : plus rapide qu'une liste déroulante. */

@@ -9,6 +9,7 @@ import { play } from './Pong.jsx';
 import { BrioHead, DiamondGrid } from './BrioFace.jsx';
 import BrioOverlay, { gagMs, gagText, makeBag } from './BrioGags.jsx';
 import BrioLive from './BrioLive.jsx';
+import { BrioLive3D, useBrio3D } from './Brio3D.jsx';
 import { brioOutfit } from './BrioLife.jsx';
 
 /*
@@ -191,12 +192,16 @@ export default function Mascot({ view, event, shift }) {
   const tips = useMemo(() => TIPS[view] || TIPS.dash, [view]);
   const [tipIdx, setTipIdx] = useState(0);
   const activity = useRef(Date.now());
+  const on3d = useBrio3D();
+  const [fail3d, setFail3d] = useState(false);
+  const use3d = on3d && !fail3d;
+  const ctl = useRef(null);
   const voice = () => { if (prefs.sounds !== false) ding('brio'); };
   // Les numéros de Brio (boire de l'eau et griller un circuit, partir en vacances, se recharger…) : jamais deux fois de suite le même.
   const [gag, setGag] = useState('');
   const bag = useRef(makeBag());
   const gagTimer = useRef();
-  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
+  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); ctl.current?.play(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
   const [outfit, setOutfit] = useState(() => brioOutfit(me));
   useEffect(() => { const t = setInterval(() => setOutfit(brioOutfit(me)), 10 * 60e3); return () => clearInterval(t); }, [me]);
   // Les conseils de Brio (bon appétit, pause, verre d'eau…) arrivent par un événement.
@@ -265,6 +270,7 @@ export default function Mascot({ view, event, shift }) {
   }, [event]);
 
   useEffect(() => { setTipIdx(0); }, [view]);
+  useEffect(() => { if (idle) ctl.current?.play(idle); }, [idle]);
 
   // Vie de Brio : un petit geste de temps en temps, une sieste si personne ne bouge, un réveil en douceur.
   useEffect(() => {
@@ -319,14 +325,17 @@ export default function Mascot({ view, event, shift }) {
         {gag && !open && !asleep && gagText(gag) && <span className="gag-say" aria-hidden="true">{gagText(gag)}</span>}
         <button
           type="button"
-          className={`mascot-btn ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag ? `gag gag-${gag}` : ''}`}
+          className={`mascot-btn ${use3d ? 'b3d' : ''} ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag ? `gag gag-${gag}` : ''}`}
           onClick={click}
           onContextMenu={(e) => { e.preventDefault(); voice(); setOpen(false); setNews(false); setScreen(true); }}
           aria-expanded={open || news}
           title={alert ? `${unread + chatUnread} nouveauté${unread + chatUnread > 1 ? 's' : ''} : cliquez pour les voir` : `${NAME} : clic pour une astuce, clic droit pour son grand écran`}
         >
           <span className="brio-body">
-            <BrioLive key={`${shownMood}-${play2}`} className="brio-img enter" mood={shownMood} outfit={outfit} gag={asleep ? '' : gag} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} />
+            {use3d
+              ? <BrioLive3D ctlRef={ctl} mood={shownMood} pulse={play2} outfit={outfit} asleep={asleep} onFail={() => setFail3d(true)} />
+              : <BrioLive key={`${shownMood}-${play2}`} className="brio-img enter" mood={shownMood} outfit={outfit} gag={asleep ? '' : gag} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
+            {use3d && <span className="brio-img brio3d-box" role="img" aria-label={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
             <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />
           </span>
           {alert && <span className="brio-count" aria-label={`${unread + chatUnread} nouveautés`}><Icon name={chatUnread && !unread ? 'chat' : 'bell'} size={13} />{unread + chatUnread > 99 ? '99+' : unread + chatUnread}</span>}

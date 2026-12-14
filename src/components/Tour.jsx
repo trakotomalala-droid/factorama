@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../App.jsx';
+import { BrioStill } from './Brio3D.jsx';
 import { Icon } from './ui.jsx';
 
 /*
@@ -79,7 +80,7 @@ export default function Tour({ onDone }) {
     <div className="tour" role="dialog" aria-modal="true" aria-label="Visite guidée">
       {rect ? <div className="tour-hole" style={rect} /> : <div className="tour-dim" />}
       <div className="tour-card" style={pos} key={i}>
-        <img src={`./brio/brio-${last ? 'succes' : i === 0 ? 'accueil' : 'neutre'}.svg`} alt="" width="74" height="68" />
+        <BrioStill mood={last ? 'succes' : i === 0 ? 'accueil' : 'neutre'} width="74" height="68" />
         <div className="tour-body">
           <span className="tour-step">{i + 1} sur {steps.length}</span>
           <h3>{step.title}</h3>

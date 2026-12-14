@@ -28,6 +28,7 @@ import Profile from './views/Profile.jsx';
 import Pilotage from './views/Pilotage.jsx';
 import AllBriefs from './views/AllBriefs.jsx';
 import MonthlyReport from './views/MonthlyReport.jsx';
+import { BrioStill, setBrio3D } from './components/Brio3D.jsx';
 import Accounts from './views/Accounts.jsx';
 
 const Ctx = createContext(null);
@@ -118,6 +119,7 @@ export default function App() {
     document.documentElement.dataset.theme = prefs.theme === 'sombre' ? 'dark' : 'light';
     document.body.classList.toggle('compact', !!prefs.compact);
   }, [prefs.theme, prefs.compact]);
+  useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);
@@ -181,7 +183,7 @@ export default function App() {
   );
   if (phase === 'offline') return (
     <div className="login-wrap"><div className="glass login-card" style={{ maxWidth: 460 }}>
-      <img src="./brio/brio-erreur.svg" alt="" width="160" style={{ alignSelf: 'center' }} />
+      <BrioStill mood="erreur" alt="" width="160" style={{ alignSelf: 'center' }} />
       <h2>Le serveur FACTORAMA ne répond pas</h2>
       <p className="muted">Vérifiez que l’ordinateur serveur du bureau est allumé et que FACTORAMA y est lancé, puis rechargez la page.</p>
       <button type="button" className="btn dark" onClick={() => window.location.reload()}>Réessayer</button>

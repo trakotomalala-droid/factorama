@@ -3,6 +3,7 @@ import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { STATUS } from '../lib/constants.js';
 import { dmChannel, dossierLabel, searchText } from '../lib/utils.js';
+import { BrioStill } from './Brio3D.jsx';
 import { Icon } from './ui.jsx';
 
 /*
@@ -132,7 +133,7 @@ export default function CommandPalette() {
                   </button>
                 </li>
               ))}
-              {!items.length && <li className="cmdk-empty"><img src="./brio/brio-attente.svg" alt="" width="64" height="58" /><span>Rien trouvé pour « {q} ». Essayez un nom de client ou un numéro de dossier.</span></li>}
+              {!items.length && <li className="cmdk-empty"><BrioStill mood="attente" width="64" height="58" /><span>Rien trouvé pour « {q} ». Essayez un nom de client ou un numéro de dossier.</span></li>}
             </ul>
             <div className="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choisir</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>?</kbd> tous les raccourcis</span></div>
           </div>
