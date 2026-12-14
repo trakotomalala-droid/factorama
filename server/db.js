@@ -213,6 +213,16 @@ addColumn('posts', 'source', "TEXT DEFAULT ''"); // nom du site pour l'actu cré
 addColumn('posts', 'guid', 'TEXT'); // identifiant de l'article dans le flux : jamais importé deux fois
 addColumn('posts', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // article du flux retiré à la main
 db.exec('CREATE INDEX IF NOT EXISTS posts_guid ON posts(guid)');
+// v2.3 : le studio de contenu de la Direction (communiqués, sondages, événements avec réponses, brouillons, programmation)
+addColumn('posts', 'data', "TEXT NOT NULL DEFAULT '{}'"); // options du contenu : choix du sondage, lieu et heure, couleur, personnes à féliciter…
+addColumn('posts', 'status', "TEXT NOT NULL DEFAULT 'published'"); // published | draft
+addColumn('posts', 'publish_at', 'TEXT'); // publication programmée
+addColumn('posts', 'expires_at', 'TEXT'); // disparaît de la Une après cette date
+addColumn('posts', 'updated_at', 'TEXT');
+addColumn('posts', 'announced', 'INTEGER NOT NULL DEFAULT 0'); // l'équipe a été prévenue
+db.exec(`CREATE TABLE IF NOT EXISTS post_votes (post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, choice INTEGER NOT NULL, PRIMARY KEY (post_id, user_id, choice));
+CREATE TABLE IF NOT EXISTS post_rsvps (post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, answer TEXT NOT NULL, PRIMARY KEY (post_id, user_id));
+CREATE TABLE IF NOT EXISTS post_reads (post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), PRIMARY KEY (post_id, user_id));`);
 
 /* ---------- v2.0 : cartes projet, tâches suivies, responsable trafic, journées ---------- */
 // Le rôle « trafic » n'existait pas : SQLite ne sait pas modifier une contrainte, on reconstruit la table des comptes

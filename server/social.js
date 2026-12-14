@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { all, one, run, getSetting, setSetting } from './db.js';
 import { config } from './config.js';
-import { uid, localDay, notify, httpError, userName } from './store.js';
+import { uid, localDay, notify, httpError, userName, safeJson } from './store.js';
 
 export const BIRTH_RE = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-export const POST_KINDS = ['news', 'pub', 'event', 'santa'];
+export const POST_KINDS = ['news', 'pub', 'event', 'santa', 'communique', 'poll', 'bravo'];
+/** Les contenus réservés à la Direction (studio de contenu). */
+export const STUDIO_KINDS = ['communique', 'poll'];
 export const monthKey = (d = new Date()) => localDay(d).slice(0, 7);
 
 /* ---------- Images (logos clients, visuels « À la une ») ---------- */
@@ -27,14 +29,47 @@ export function dropImage(name) {
 }
 
 /* ---------- À la une ---------- */
-export function listPosts() {
+export function listPosts(user) {
+  const now = new Date().toISOString();
+  const isAdmin = user?.role === 'admin';
   const since = new Date(Date.now() - 45 * 864e5).toISOString();
-  const own = all('SELECT * FROM posts WHERE guid IS NULL AND (pinned = 1 OR created_at >= ? OR (event_date IS NOT NULL AND event_date >= ?)) ORDER BY pinned DESC, created_at DESC LIMIT 60', since, localDay());
+  const live = "status = 'published' AND (publish_at IS NULL OR publish_at <= ?) AND (expires_at IS NULL OR expires_at >= ?)";
+  const own = all(`SELECT * FROM posts WHERE guid IS NULL AND ${live} AND (pinned = 1 OR created_at >= ? OR (event_date IS NOT NULL AND event_date >= ?) OR (kind = 'poll')) ORDER BY pinned DESC, created_at DESC LIMIT 60`, now, now, since, localDay());
+  // La Direction voit aussi ses brouillons, ses contenus programmés et ceux qui ont expiré récemment (pour le studio).
+  const studio = isAdmin ? all(`SELECT * FROM posts WHERE guid IS NULL AND NOT (${live}) AND created_at >= ? ORDER BY created_at DESC LIMIT 60`, now, now, new Date(Date.now() - 120 * 864e5).toISOString()) : [];
   // L'actu créa automatique : seulement les derniers articles, pour ne pas noyer les nouvelles de l'agence.
   const feed = all('SELECT * FROM posts WHERE guid IS NOT NULL AND hidden = 0 ORDER BY created_at DESC LIMIT 8');
-  const posts = [...own, ...feed].sort((x, y) => (y.pinned - x.pinned) || (y.created_at > x.created_at ? 1 : y.created_at < x.created_at ? -1 : 0));
-  const reactions = posts.length ? all(`SELECT post_id, user_id, emoji FROM post_reactions WHERE post_id IN (${posts.map(() => '?').join(',')})`, ...posts.map((p) => p.id)) : [];
-  return posts.map(({ hidden, ...p }) => ({ ...p, pinned: !!p.pinned, auto: !!p.guid, reactions: reactions.filter((r) => r.post_id === p.id).map((r) => ({ u: r.user_id, e: r.emoji })) }));
+  const posts = [...own, ...feed, ...studio].sort((x, y) => (y.pinned - x.pinned) || (y.created_at > x.created_at ? 1 : y.created_at < x.created_at ? -1 : 0));
+  const ids = posts.map((p) => p.id); const q = ids.map(() => '?').join(',');
+  const pick = (sql) => (ids.length ? all(sql.replace('$IN', q), ...ids) : []);
+  const reactions = pick('SELECT post_id, user_id, emoji FROM post_reactions WHERE post_id IN ($IN)');
+  const votes = pick('SELECT post_id, user_id, choice FROM post_votes WHERE post_id IN ($IN)');
+  const rsvps = pick('SELECT post_id, user_id, answer FROM post_rsvps WHERE post_id IN ($IN)');
+  const reads = pick('SELECT post_id, user_id, at FROM post_reads WHERE post_id IN ($IN)');
+  return posts.map(({ hidden, data, ...p }) => {
+    const d = safeJson(data, {});
+    const mine = p.created_by === user?.id;
+    const out = { ...p, data: d, pinned: !!p.pinned, auto: !!p.guid, reactions: reactions.filter((r) => r.post_id === p.id).map((r) => ({ u: r.user_id, e: r.emoji })) };
+    if (p.kind === 'poll') {
+      const v = votes.filter((r) => r.post_id === p.id);
+      const closed = !!(d.closes && d.closes < now);
+      out.poll = {
+        counts: (d.options || []).map((_, i) => v.filter((r) => r.choice === i).length),
+        voters: new Set(v.map((r) => r.user_id)).size,
+        mine: v.filter((r) => r.user_id === user?.id).map((r) => r.choice),
+        closed,
+        // Sondage anonyme : personne ne voit qui a voté quoi, pas même la Direction.
+        who: d.anonymous ? null : (d.options || []).map((_, i) => v.filter((r) => r.choice === i).map((r) => r.user_id)),
+      };
+    }
+    if (p.kind === 'event' || d.rsvp) out.rsvp = rsvps.filter((r) => r.post_id === p.id).map((r) => ({ u: r.user_id, a: r.answer }));
+    if (p.kind === 'communique' || d.ack) {
+      const rd = reads.filter((r) => r.post_id === p.id);
+      out.reads = { count: rd.length, mine: rd.some((r) => r.user_id === user?.id), who: isAdmin || mine ? rd.map((r) => r.user_id) : null };
+    }
+    out.live = p.status === 'published' && (!p.publish_at || p.publish_at <= now) && (!p.expires_at || p.expires_at >= now);
+    return out;
+  });
 }
 
 /* ---------- Secret Santa ---------- */
