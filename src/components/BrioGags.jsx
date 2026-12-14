@@ -37,10 +37,6 @@ export function makeBag() {
   };
 }
 
-const Spiral = () => (
-  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 10m0 0a1 1 0 0 1 1 1 2 2 0 0 1-2 2 3 3 0 0 1-3-3 4 4 0 0 1 4-4 5 5 0 0 1 5 5 6 6 0 0 1-6 6" fill="none" stroke="#F2FBFF" strokeWidth="1.8" strokeLinecap="round" /></svg>
-);
-
 /** Les accessoires dessinés par-dessus Brio, selon le numéro en cours. */
 function GagProps({ gag }) {
   switch (gag) {
@@ -48,10 +44,9 @@ function GagProps({ gag }) {
       return (<>
         <svg className="gp gp-glass" viewBox="0 0 24 30" aria-hidden="true"><path d="M3 2h18l-2.5 25a2 2 0 0 1-2 1.8H7.5a2 2 0 0 1-2-1.8z" fill="rgba(190,230,255,.55)" stroke="#9fd3f5" strokeWidth="1.4" /><path d="M5 12h14l-1.6 15H6.6z" fill="#5fb6f0" opacity=".85" /></svg>
         <span className="gp gp-spark s1">⚡</span><span className="gp gp-spark s2">⚡</span><span className="gp gp-smoke" />
-        <span className="gp gp-eyes late"><Spiral /><Spiral /></span>
       </>);
     case 'dizzy':
-      return (<><span className="gp gp-eyes"><Spiral /><Spiral /></span><span className="gp gp-orbit"><i>★</i><i>★</i><i>★</i></span></>);
+      return (<span className="gp gp-orbit"><i>★</i><i>★</i><i>★</i></span>);
     case 'vacation':
       return (
         <span className="gp gp-sign" aria-hidden="true">
@@ -68,17 +63,15 @@ function GagProps({ gag }) {
       return (<><span className="gp gp-cloth" /><span className="gp gp-shine">✦</span></>);
     case 'dance':
     case 'music':
-      return (<><span className="gp gp-note n1">♪</span><span className="gp gp-note n2">♫</span><span className="gp gp-note n3">♪</span>{gag === 'music' && <span className="gp gp-phones" />}</>);
+      return (<><span className="gp gp-note n1">♪</span><span className="gp gp-note n2">♫</span><span className="gp gp-note n3">♪</span></>);
     case 'juggle':
       return (<span className="gp gp-juggle"><i /><i /><i /></span>);
     case 'yawn':
-      return (<><span className="gp gp-eyes sleepy"><i /><i /></span><span className="gp gp-zz">Z</span></>);
+      return (<span className="gp gp-zz">Z</span>);
     case 'coffee':
       return (<svg className="gp gp-cup" viewBox="0 0 30 34" aria-hidden="true"><path className="steam" d="M10 10c-2-3 2-4 0-8M16 10c-2-3 2-4 0-8" fill="none" stroke="#ccc" strokeWidth="1.6" strokeLinecap="round" /><path d="M4 13h18v10a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8z" fill="#E9473F" /><path d="M22 16h2a4 4 0 0 1 0 8h-2" fill="none" stroke="#E9473F" strokeWidth="2.4" /></svg>);
     case 'read':
       return (<span className="gp gp-paper"><b>FACTO NEWS</b><i /><i /><i /></span>);
-    case 'peek':
-      return (<span className="gp gp-eyes look"><i /><i /></span>);
     default:
       return null;
   }
@@ -109,10 +102,11 @@ function Outfit({ outfit }) {
   }
 }
 
-export default function BrioOverlay({ gag, outfit }) {
+export default function BrioOverlay({ gag, outfit, inline = true }) {
   return (
     <span className={`brio-overlay ${gag ? `gag-${gag}` : ''}`} aria-hidden="true">
-      {outfit && gag !== 'vacation' && <Outfit outfit={outfit} />}
+      {/* Les tenues et les yeux des numéros sont dans le dessin lui-même (BrioLive) : ils suivent la tête. */}
+      {outfit && gag !== 'vacation' && !inline && <Outfit outfit={outfit} />}
       {gag && <GagProps gag={gag} />}
     </span>
   );

@@ -4,7 +4,7 @@ import { TYPES } from '../lib/constants.js';
 import { cardState } from '../lib/cards.js';
 import { Agenda } from '../components/Planning.jsx';
 import { CardBoard } from '../components/Cards.jsx';
-import { FilterChips } from '../components/ui.jsx';
+import { FilterChips, Icon } from '../components/ui.jsx';
 
 /**
  * Mon tableau (créa) : une carte par projet.
@@ -32,10 +32,12 @@ export default function CreaBoard() {
         </div>
         {typesUsed.length > 1 && <FilterChips label="Filtrer par type" value={type} onChange={setType} options={[['', 'Tout'], ...typesUsed.map((k) => [k, TYPES[k].short])]} />}
       </div>
-      <CardBoard list={mine} emptyText="Aucun projet pour l’instant. Profitez-en pour un café !" />
-      <div className="card card-pad stack" style={{ gap: 10 }}>
-        <div className="spread"><h2>Mon planning</h2><span className="small faint">Briefs oraux, tâches et deadlines des 3 prochaines semaines</span></div>
-        <Agenda userId={me.id} />
+      <div className="board-split">
+        <div className="board-main"><CardBoard list={mine} emptyText="Aucun projet pour l’instant. Profitez-en pour un café !" /></div>
+        <aside className="card side-plan" aria-label="Mon planning">
+          <div className="side-plan-h"><h2><Icon name="calendar" size={17} /> Mon planning</h2><small>Briefs oraux, tâches et deadlines, 3 semaines</small></div>
+          <div className="side-plan-body"><Agenda userId={me.id} limit={16} /></div>
+        </aside>
       </div>
     </div>
   );

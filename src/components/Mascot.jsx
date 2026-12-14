@@ -8,6 +8,7 @@ import { Avatar, Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
 import { BrioHead, DiamondGrid } from './BrioFace.jsx';
 import BrioOverlay, { gagMs, gagText, makeBag } from './BrioGags.jsx';
+import BrioLive from './BrioLive.jsx';
 import { brioOutfit } from './BrioLife.jsx';
 
 /*
@@ -325,7 +326,7 @@ export default function Mascot({ view, event, shift }) {
           title={alert ? `${unread + chatUnread} nouveauté${unread + chatUnread > 1 ? 's' : ''} : cliquez pour les voir` : `${NAME} : clic pour une astuce, clic droit pour son grand écran`}
         >
           <span className="brio-body">
-            <img key={`${shownMood}-${play2}`} className="brio-img enter" src={`./brio/brio-${shownMood}.svg`} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} width="96" height="88" />
+            <BrioLive key={`${shownMood}-${play2}`} className="brio-img enter" mood={shownMood} outfit={outfit} gag={asleep ? '' : gag} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} />
             <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />
           </span>
           {alert && <span className="brio-count" aria-label={`${unread + chatUnread} nouveautés`}><Icon name={chatUnread && !unread ? 'chat' : 'bell'} size={13} />{unread + chatUnread > 99 ? '99+' : unread + chatUnread}</span>}
