@@ -3,6 +3,9 @@ import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { AVATAR_COLORS, MONTHS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { BadgeRow } from '../components/Social.jsx';
+
+/** Les couleurs d'accent proposées (le rouge Facto d'abord). */
+const ACCENTS = [['#E9473F', 'Rouge Facto'], ['#FF7A1A', 'Orange'], ['#F5B700', 'Or'], ['#22C55E', 'Vert néon'], ['#14B8A6', 'Turquoise'], ['#3B82F6', 'Bleu électrique'], ['#8B5CF6', 'Violet'], ['#EC4899', 'Rose']];
 import { Avatar, Btn, Field, Icon } from '../components/ui.jsx';
 
 function Toggle({ label, hint, checked, onChange }) {
@@ -65,17 +68,31 @@ export default function Profile() {
           <div className="card card-pad stack">
             <h2>Personnaliser mon espace</h2>
             <Field label="Thème">
-              <div className="tabs" role="group" aria-label="Thème">
-                <button type="button" aria-pressed={prefs.theme !== 'sombre'} onClick={() => setPref('theme', 'clair')}>Clair</button>
-                <button type="button" aria-pressed={prefs.theme === 'sombre'} onClick={() => setPref('theme', 'sombre')}>Sombre</button>
+              <div className="theme-cards" role="group" aria-label="Thème">
+                <button type="button" className="theme-card" aria-pressed={prefs.theme !== 'sombre'} onClick={() => setPref('theme', 'clair')}><span className="tc-view light"><i /><i /><i /></span><b>Clair</b></button>
+                <button type="button" className="theme-card" aria-pressed={prefs.theme === 'sombre'} onClick={() => setPref('theme', 'sombre')}><span className="tc-view dark"><i /><i /><i /></span><b>Sombre, façon menu de jeu</b></button>
               </div>
             </Field>
+            <Field label="Ma couleur">
+              <div className="acc-pick" role="group" aria-label="Ma couleur">
+                {ACCENTS.map(([c, n]) => <button key={c} type="button" title={n} aria-label={n} aria-pressed={(prefs.accent || '#E9473F').toUpperCase() === c} style={{ '--c': c }} onClick={() => setPref('accent', c)} />)}
+              </div>
+            </Field>
+            {prefs.theme === 'sombre' && (
+              <Field label="Le logo Facto en mode sombre">
+                <div className="tabs" role="group" aria-label="Logo en mode sombre">
+                  <button type="button" aria-pressed={prefs.logo !== 'blanc'} onClick={() => setPref('logo', 'rouge')}>Rouge qui s’illumine</button>
+                  <button type="button" aria-pressed={prefs.logo === 'blanc'} onClick={() => setPref('logo', 'blanc')}>Blanc lumineux</button>
+                </div>
+              </Field>
+            )}
             <Field label="Page d’accueil" htmlFor="p-home">
               <select id="p-home" className="input" value={prefs.home || NAV[me.role][0][0]} onChange={(e) => setPref('home', e.target.value)}>
                 {NAV[me.role].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
             <Toggle label="Brio, la mascotte" hint="Astuces, réactions animées, clic droit sur lui pour son grand écran (Pong…)" checked={prefs.brio !== false} onChange={(v) => setPref('brio', v)} />
+            {prefs.brio !== false && <Toggle label="Brio en 3D" hint="Brio en volume, qui vous suit des yeux. Coupez-le si l’ordinateur rame." checked={prefs.brio3d !== false} onChange={(v) => setPref('brio3d', v)} />}
             {prefs.brio !== false && <Toggle label="Les conseils de Brio" hint="Pause de midi, reprise à 13 h 30, boire de l’eau, se lever après 3 h, le froid du matin" checked={prefs.brio_tips !== false} onChange={(v) => setPref('brio_tips', v)} />}
             {prefs.brio !== false && <Toggle label="Les petits numéros de Brio" hint="Quand rien ne se passe, il boit, se recharge, part en vacances…" checked={prefs.brio_gags !== false} onChange={(v) => setPref('brio_gags', v)} />}
             <Toggle label="Cartes animées" hint="Reflets, halo et inclinaison des cartes projet au survol" checked={prefs.motion !== false} onChange={(v) => setPref('motion', v)} />

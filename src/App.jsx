@@ -28,6 +28,8 @@ import Profile from './views/Profile.jsx';
 import Pilotage from './views/Pilotage.jsx';
 import AllBriefs from './views/AllBriefs.jsx';
 import MonthlyReport from './views/MonthlyReport.jsx';
+import { BrioStill, setBrio3D } from './components/Brio3D.jsx';
+import Studio from './views/Studio.jsx';
 import Accounts from './views/Accounts.jsx';
 
 const Ctx = createContext(null);
@@ -44,7 +46,7 @@ export const NAV = {
   commercial: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['dash', 'Mes briefs', 'list', 'blue', 'Mon travail'], ['clients', 'Clients', 'users', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
   crea: [['home', 'À la une', 'spark', 'coral', ''], ['board', 'Mon tableau', 'board', 'blue', 'Mon travail'], ['folders', 'Mes dossiers projet', 'folder', 'amber', 'Mon travail'], ['time', 'Mon temps', 'clock', 'violet', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
   trafic: [['home', 'À la une', 'spark', 'coral', ''], ['trafic', 'Le trafic', 'compass', 'violet', 'Mon travail'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Mon travail'], ['time', 'Temps de l’équipe', 'clock', 'blue', 'Mon travail'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe']],
-  admin: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['pilotage', 'Pilotage', 'gauge', 'blue', 'Le studio'], ['trafic', 'Le trafic', 'compass', 'violet', 'Le studio'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Le studio'], ['clients', 'Clients', 'users', 'amber', 'Le studio'], ['time', 'Temps de l’équipe', 'clock', 'violet', 'Le studio'], ['report', 'Rapport mensuel', 'chart', 'rose', 'Le studio'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe'], ['accounts', 'Comptes et réglages', 'key', 'slate', 'Direction']],
+  admin: [['home', 'À la une', 'spark', 'coral', ''], ['new', 'Nouveau brief', 'plus', 'ink', 'cta'], ['pilotage', 'Pilotage', 'gauge', 'blue', 'Le studio'], ['trafic', 'Le trafic', 'compass', 'violet', 'Le studio'], ['briefs', 'Tous les briefs', 'list', 'indigo', 'Le studio'], ['clients', 'Clients', 'users', 'amber', 'Le studio'], ['time', 'Temps de l’équipe', 'clock', 'violet', 'Le studio'], ['report', 'Rapport mensuel', 'chart', 'rose', 'Le studio'], ['chat', 'Messages', 'chat', 'green', 'L’équipe'], ['team', 'Équipe et congés', 'team', 'teal', 'L’équipe'], ['contenu', 'Studio de contenu', 'megaphone', 'rose', 'Direction'], ['accounts', 'Comptes et réglages', 'key', 'slate', 'Direction']],
 };
 
 
@@ -118,6 +120,13 @@ export default function App() {
     document.documentElement.dataset.theme = prefs.theme === 'sombre' ? 'dark' : 'light';
     document.body.classList.toggle('compact', !!prefs.compact);
   }, [prefs.theme, prefs.compact]);
+  useEffect(() => {
+    const r = document.documentElement;
+    const acc = /^#[0-9a-f]{6}$/i.test(prefs.accent || '') ? prefs.accent : '';
+    if (acc && acc.toUpperCase() !== '#E9473F') { r.dataset.accent = '1'; r.style.setProperty('--acc', acc); } else { delete r.dataset.accent; r.style.removeProperty('--acc'); }
+    r.dataset.logo = prefs.logo === 'blanc' ? 'blanc' : 'rouge';
+  }, [prefs.accent, prefs.logo]);
+  useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);
@@ -181,7 +190,7 @@ export default function App() {
   );
   if (phase === 'offline') return (
     <div className="login-wrap"><div className="glass login-card" style={{ maxWidth: 460 }}>
-      <img src="./brio/brio-erreur.svg" alt="" width="160" style={{ alignSelf: 'center' }} />
+      <BrioStill mood="erreur" alt="" width="160" style={{ alignSelf: 'center' }} />
       <h2>Le serveur FACTORAMA ne répond pas</h2>
       <p className="muted">Vérifiez que l’ordinateur serveur du bureau est allumé et que FACTORAMA y est lancé, puis rechargez la page.</p>
       <button type="button" className="btn dark" onClick={() => window.location.reload()}>Réessayer</button>
@@ -196,7 +205,7 @@ export default function App() {
     dash: <ComDashboard />, new: <NewBrief seed={seed} tick={navTick} key={JSON.stringify(seed)} />, clients: <Clients />,
     board: <CreaBoard />, folders: <Folders />,
     chat: <Chat seed={seed} />, time: <TimeView seed={seed} />, team: <Team />, me: <Profile />,
-    pilotage: <Pilotage />, trafic: <Trafic />, home: <Une />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />,
+    pilotage: <Pilotage />, trafic: <Trafic />, home: <Une />, briefs: <AllBriefs seed={seed} />, report: <MonthlyReport />, accounts: <Accounts />, contenu: <Studio seed={seed} key={JSON.stringify(seed)} />,
   };
   const allowed = [...NAV[me.role].map((x) => x[0]), 'me'];
   const current = allowed.includes(view) ? view : NAV[me.role][0][0];

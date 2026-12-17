@@ -12,7 +12,7 @@ import {
   briefAction, storeFile, absPath, notify, postMessage, logActivity, httpError, userName, safeJson, reportHour, safeName, BRIEF_KINDS, ORAL_RE,
   loopOf, deliveryDir, listDir, cleanRel, taskEvent, stopTimersOnTask,
 } from './store.js';
-import { BIRTH_RE, POST_KINDS, IMG_DIR, saveImage, dropImage, listPosts, santaFor, santaDraw, santaCancel, listBadges, birthdayTick, monthKey } from './social.js';
+import { BIRTH_RE, POST_KINDS, STUDIO_KINDS, IMG_DIR, saveImage, dropImage, listPosts, santaFor, santaDraw, santaCancel, listBadges, birthdayTick, monthKey } from './social.js';
 import { feedTick, feedStatus, DEFAULT_FEED } from './feed.js';
 
 const DIST = path.join(ROOT, 'dist');
@@ -129,7 +129,7 @@ function bootstrap(user) {
       ? all('SELECT * FROM workdays WHERE day >= ?', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10))
       : all('SELECT * FROM workdays WHERE user_id = ? AND day >= ?', user.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)),
     online: onlineIds(),
-    posts: listPosts(),
+    posts: listPosts(user),
     santa: santaFor(user),
     badges: listBadges(),
     server_time: nowIso(),
@@ -347,18 +347,61 @@ route('GET', '/api/images/:file', (req, res, { params }) => {
 });
 
 /* --- À la une, Secret Santa, badges --- */
+/** Vérifie et nettoie un contenu (création ou modification). */
+function cleanPost(b, user, cur = {}) {
+  const isAdmin = user.role === 'admin';
+  const kind = b.kind === undefined ? cur.kind : (POST_KINDS.includes(b.kind) && b.kind !== 'santa' ? b.kind : 'news');
+  if (STUDIO_KINDS.includes(kind) && !isAdmin) throw httpError(403, 'Les communiqués et les sondages sont réservés à la Direction');
+  const title = String(b.title ?? cur.title ?? '').trim();
+  if (!title) throw httpError(400, 'Donnez un titre');
+  const url = String(b.url ?? cur.url ?? '').trim();
+  if (url && !/^https?:\/\//i.test(url)) throw httpError(400, 'Le lien doit commencer par http:// ou https://');
+  const eventDate = b.event_date === undefined ? cur.event_date : (b.event_date || null);
+  if (eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) throw httpError(400, 'Date invalide');
+  const iso = (v, label) => { if (!v) return null; const t = new Date(v); if (Number.isNaN(t.getTime())) throw httpError(400, `${label} invalide`); return t.toISOString(); };
+  const raw = b.data === undefined ? safeJson(cur.data, {}) : (b.data && typeof b.data === 'object' ? b.data : {});
+  const data = {};
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  if (raw.time && /^\d{2}:\d{2}$/.test(raw.time)) data.time = raw.time;
+  if (raw.place) data.place = str(raw.place, 120);
+  if (raw.color && /^#[0-9a-f]{6}$/i.test(raw.color)) data.color = raw.color;
+  if (raw.emoji) data.emoji = str(raw.emoji, 8);
+  if (raw.cta) data.cta = str(raw.cta, 40);
+  if (Array.isArray(raw.people)) data.people = raw.people.filter((x) => typeof x === 'string').slice(0, 20);
+  if (raw.rsvp) data.rsvp = true;
+  if (raw.ack) data.ack = true;
+  if (raw.level && ['info', 'important', 'urgent'].includes(raw.level)) data.level = raw.level;
+  if (raw.notify && isAdmin) data.notify = true;
+  if (kind === 'poll') {
+    data.options = (Array.isArray(raw.options) ? raw.options : []).map((o) => str(o, 80)).filter(Boolean).slice(0, 8);
+    if (data.options.length < 2) throw httpError(400, 'Un sondage a besoin d’au moins 2 réponses');
+    data.multi = !!raw.multi; data.anonymous = !!raw.anonymous;
+    data.closes = iso(raw.closes, 'Date de fin du sondage');
+  }
+  const status = (b.status ?? cur.status) === 'draft' && isAdmin ? 'draft' : 'published';
+  return {
+    kind, title: title.slice(0, 140), body: String(b.body ?? cur.body ?? '').slice(0, 4000), url: url.slice(0, 500), event_date: eventDate,
+    pinned: (b.pinned === undefined ? !!cur.pinned : !!b.pinned) && isAdmin ? 1 : 0,
+    data: JSON.stringify(data), status,
+    publish_at: isAdmin ? iso(b.publish_at === undefined ? cur.publish_at : b.publish_at, 'Date de publication') : null,
+    expires_at: isAdmin ? iso(b.expires_at === undefined ? cur.expires_at : b.expires_at, 'Date de fin') : null,
+  };
+}
+/** Prévient l'équipe d'un nouveau contenu (au moment où il devient visible). */
+function announcePost(p, user, kind) {
+  const everyone = all('SELECT id FROM users WHERE active = 1').map((r) => r.id).filter((u) => u !== user.id);
+  const label = { communique: '📣 Communiqué', poll: '📊 Sondage', event: '📅 Événement', bravo: '👏 Bravo', pub: '🎬 Actu créa', news: '✨ À la une' }[kind] || '✨ À la une';
+  notify(everyone, null, 'post', `${label} : « ${p.title} » (${user.full_name})`, 'home');
+}
 route('POST', '/api/posts', async (req, res, { user }) => {
   const b = await readJson(req);
-  const kind = POST_KINDS.includes(b.kind) && b.kind !== 'santa' ? b.kind : 'news';
-  const title = String(b.title || '').trim();
-  if (!title) throw httpError(400, 'Donnez un titre');
-  const url = String(b.url || '').trim();
-  if (url && !/^https?:\/\//i.test(url)) throw httpError(400, 'Le lien doit commencer par http:// ou https://');
-  if (b.event_date && !/^\d{4}-\d{2}-\d{2}$/.test(b.event_date)) throw httpError(400, 'Date invalide');
+  const p = cleanPost(b, user);
   const id = uid();
-  run('INSERT INTO posts (id, kind, title, body, url, pinned, event_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    id, kind, title.slice(0, 140), String(b.body || '').slice(0, 2000), url.slice(0, 500), b.pinned && user.role === 'admin' ? 1 : 0, b.event_date || null, user.id);
-  logActivity(user.id, null, 'post_publie', title.slice(0, 140));
+  run('INSERT INTO posts (id, kind, title, body, url, pinned, event_date, created_by, data, status, publish_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, p.kind, p.title, p.body, p.url, p.pinned, p.event_date, user.id, p.data, p.status, p.publish_at, p.expires_at);
+  logActivity(user.id, null, 'post_publie', p.title);
+  // Notifier tout le monde : seulement pour un contenu publié tout de suite (un contenu programmé est annoncé à son heure).
+  if (b.notify && user.role === 'admin' && p.status === 'published' && !p.publish_at) { announcePost(p, user, p.kind); run('UPDATE posts SET announced = 1 WHERE id = ?', id); }
   return { id };
 });
 const postOwner = (user, id) => {
@@ -377,7 +420,38 @@ route('PATCH', '/api/posts/:id', async (req, res, { user, params }) => {
   const p = postOwner(user, params.id);
   const b = await readJson(req);
   if (b.pinned !== undefined && user.role !== 'admin') throw httpError(403, 'Seule la direction peut épingler');
-  run('UPDATE posts SET pinned = ? WHERE id = ?', b.pinned === undefined ? p.pinned : (b.pinned ? 1 : 0), p.id);
+  if (p.guid) { run('UPDATE posts SET pinned = ? WHERE id = ?', b.pinned === undefined ? p.pinned : (b.pinned ? 1 : 0), p.id); return { ok: true }; }
+  const n = cleanPost(b, user, p);
+  run('UPDATE posts SET kind = ?, title = ?, body = ?, url = ?, pinned = ?, event_date = ?, data = ?, status = ?, publish_at = ?, expires_at = ?, updated_at = ? WHERE id = ?',
+    n.kind, n.title, n.body, n.url, n.pinned, n.event_date, n.data, n.status, n.publish_at, n.expires_at, nowIso(), p.id);
+  // Un brouillon qui part en publication : on prévient l'équipe si demandé.
+  if (b.notify && user.role === 'admin' && !p.announced && n.status === 'published' && !n.publish_at) { announcePost(n, user, n.kind); run('UPDATE posts SET announced = 1 WHERE id = ?', p.id); }
+  return { ok: true };
+});
+route('POST', '/api/posts/:id/vote', async (req, res, { user, params }) => {
+  const p = one('SELECT * FROM posts WHERE id = ? AND kind = ?', params.id, 'poll'); if (!p) throw httpError(404, 'Sondage introuvable');
+  const d = safeJson(p.data, {});
+  if (d.closes && d.closes < nowIso()) throw httpError(400, 'Ce sondage est terminé');
+  const b = await readJson(req);
+  let choices = (Array.isArray(b.choices) ? b.choices : []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < (d.options || []).length);
+  if (!d.multi) choices = choices.slice(0, 1);
+  tx(() => {
+    run('DELETE FROM post_votes WHERE post_id = ? AND user_id = ?', p.id, user.id);
+    for (const c of new Set(choices)) run('INSERT INTO post_votes (post_id, user_id, choice) VALUES (?, ?, ?)', p.id, user.id, c);
+  });
+  return { ok: true };
+});
+route('POST', '/api/posts/:id/rsvp', async (req, res, { user, params }) => {
+  const p = one('SELECT * FROM posts WHERE id = ?', params.id); if (!p) throw httpError(404, 'Événement introuvable');
+  const { answer } = await readJson(req);
+  if (!answer) run('DELETE FROM post_rsvps WHERE post_id = ? AND user_id = ?', p.id, user.id);
+  else if (['oui', 'peut-etre', 'non'].includes(answer)) run('INSERT INTO post_rsvps (post_id, user_id, answer) VALUES (?, ?, ?) ON CONFLICT(post_id, user_id) DO UPDATE SET answer = excluded.answer', p.id, user.id, answer);
+  else throw httpError(400, 'Réponse inconnue');
+  return { ok: true };
+});
+route('POST', '/api/posts/:id/read', (req, res, { user, params }) => {
+  if (!one('SELECT 1 FROM posts WHERE id = ?', params.id)) throw httpError(404, 'Communiqué introuvable');
+  run('INSERT OR IGNORE INTO post_reads (post_id, user_id) VALUES (?, ?)', params.id, user.id);
   return { ok: true };
 });
 route('DELETE', '/api/posts/:id', (req, res, { user, params }) => {
@@ -974,7 +1048,16 @@ process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 
 const bye = () => { try { if (fs.readFileSync(PID_FILE, 'utf8') === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* déjà parti */ } process.exit(0); };
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
-setInterval(() => { dailyReportTick(); oralTick(); dayTick(); if (birthdayTick()) broadcast(); }, 30000);
+/** Les contenus programmés : annoncés à l'équipe quand leur heure arrive. */
+function postTick() {
+  let n = 0;
+  for (const p of all("SELECT * FROM posts WHERE status = 'published' AND announced = 0 AND publish_at IS NOT NULL AND publish_at <= ?", nowIso())) {
+    run('UPDATE posts SET announced = 1 WHERE id = ?', p.id); n += 1;
+    if (safeJson(p.data, {}).notify) { const u = one('SELECT * FROM users WHERE id = ?', p.created_by); if (u) announcePost(p, u, p.kind); }
+  }
+  return n;
+}
+setInterval(() => { dailyReportTick(); oralTick(); dayTick(); if (birthdayTick() | postTick()) broadcast(); }, 30000);
 // L'actu créa : lecture du flux Creapills au démarrage puis toutes les heures (sans bloquer le serveur).
 const feedRun = () => feedTick().then((r) => { if (r.added) broadcast(); }).catch((e) => console.error('Actu créa :', e?.message || e));
 setTimeout(feedRun, 8000);

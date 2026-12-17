@@ -1,5 +1,6 @@
 // La tête de Brio en grand : menus et jeux s'affichent sur l'écran noir en losange de son visage.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { BrioFaceCanvas, useBrio3D } from './Brio3D.jsx';
 
 /*
  * Repères mesurés sur public/brio/brio-tete.webp (391 × 330, à l'échelle 2) :
@@ -50,6 +51,8 @@ export function BrioEyes({ kind = 'happy' }) {
  */
 export function BrioHead({ label, children, text, textLow, caption, eyes, onClose }) {
   const box = useRef(null);
+  const on3d = useBrio3D();
+  const [fail, setFail] = useState(false);
   useEffect(() => {
     const k = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
@@ -60,7 +63,7 @@ export function BrioHead({ label, children, text, textLow, caption, eyes, onClos
   return (
     <div className="brio-face-wrap" role="dialog" aria-modal="true" aria-label={label} onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
       <div ref={box} className="brio-face" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-        <img className="brio-face-head" src="./brio/brio-tete.webp" alt="" draggable="false" />
+        {on3d && !fail ? <BrioFaceCanvas onFail={() => setFail(true)} /> : <img className="brio-face-head" src="./brio/brio-tete.webp" alt="" draggable="false" />}
         <div className="brio-dscreen" style={{ '--tilt': `${SCREEN_TILT}deg` }}>
           {eyes && <span className="brio-eyes-layer"><BrioEyes kind={eyes} /></span>}
           {children}

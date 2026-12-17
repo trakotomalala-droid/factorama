@@ -315,6 +315,9 @@ export const POST_KIND = {
   news: { label: 'Actu de l’agence', icon: 'spark' },
   pub: { label: 'Actu créa', icon: 'video' },
   event: { label: 'Événement', icon: 'calendar' },
+  communique: { label: 'Communiqué', icon: 'megaphone' },
+  poll: { label: 'Sondage', icon: 'poll' },
+  bravo: { label: 'Bravo !', icon: 'medal' },
   santa: { label: 'Secret Santa', icon: 'gift' },
 };
 export const BADGE_IDEAS = [['🦄', 'Licorne créative'], ['🔥', 'En feu'], ['🧯', 'Pompier de l’urgence'], ['🎨', 'Œil de lynx'], ['🤝', 'Super collègue'], ['🍰', 'Roi / reine du goûter'], ['🐢', 'Zen absolu'], ['🎤', 'Pitch de légende']];

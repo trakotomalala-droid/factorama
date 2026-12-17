@@ -15,7 +15,7 @@ function PostForm({ onClose }) {
   const [img, setImg] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const kinds = Object.entries(POST_KIND).filter(([k]) => k !== 'santa');
+  const kinds = Object.entries(POST_KIND).filter(([k]) => !['santa', 'communique', 'poll', 'bravo'].includes(k));
   const save = async () => {
     setBusy(true);
     const r = await run(async () => { const p = await api.createPost(f); if (img) await api.uploadPostImage(p.id, img); return p; }, 'Publié à la une');
@@ -38,46 +38,127 @@ function PostForm({ onClose }) {
   );
 }
 
-function PostCard({ p, hero }) {
+/** Le sondage : on vote d'un clic, les barres se remplissent. */
+function PollBlock({ p, preview }) {
   const { me, people, run } = useApp();
+  const d = p.data || {}; const poll = p.poll || { counts: (d.options || []).map(() => 0), voters: 0, mine: [], closed: false, who: null };
+  const total = poll.counts.reduce((a, b) => a + b, 0);
+  const voted = poll.mine.length > 0;
+  const show = voted || poll.closed || preview || me.role === 'admin';
+  const vote = (i) => {
+    if (preview || poll.closed) return;
+    const next = d.multi ? (poll.mine.includes(i) ? poll.mine.filter((x) => x !== i) : [...poll.mine, i]) : (poll.mine.includes(i) ? [] : [i]);
+    run(() => api.votePost(p.id, next), next.length ? 'Vote enregistré' : 'Vote retiré');
+  };
+  const max = Math.max(...poll.counts, 0);
+  return (
+    <div className="poll" role="group" aria-label="Réponses du sondage">
+      {(d.options || []).map((o, i) => {
+        const n = poll.counts[i] || 0; const pct = total ? Math.round((n / total) * 100) : 0;
+        const on = poll.mine.includes(i);
+        return (
+          <button key={i} type="button" className={`poll-opt ${on ? 'on' : ''} ${show && n === max && n > 0 ? 'lead' : ''}`} aria-pressed={on} disabled={poll.closed} onClick={() => vote(i)}
+            title={poll.who?.[i]?.length ? poll.who[i].map((u) => firstName(people(u)?.full_name)).join(', ') : ''}>
+            <span className="poll-fill" style={{ width: show ? `${pct}%` : '0%' }} />
+            <span className="poll-check" aria-hidden="true">{on ? <Icon name="check" size={12} /> : null}</span>
+            <span className="poll-label">{o}</span>
+            {show && <span className="poll-pct">{pct} %</span>}
+          </button>
+        );
+      })}
+      <p className="small faint">
+        {poll.voters} vote{poll.voters > 1 ? 's' : ''}{d.multi ? ' · plusieurs réponses possibles' : ''}{d.anonymous ? ' · anonyme' : ''}
+        {d.closes ? (poll.closed ? ' · terminé' : ` · jusqu’au ${fmtDateTime(d.closes)}`) : ''}{!voted && !poll.closed && !preview ? ' · votez pour voir les résultats' : ''}
+      </p>
+    </div>
+  );
+}
+
+const RSVP = [['oui', 'Je viens', '🙌'], ['peut-etre', 'Peut-être', '🤔'], ['non', 'Pas cette fois', '🙈']];
+/** Les réponses à un événement. */
+function RsvpBlock({ p, preview }) {
+  const { me, people, run } = useApp();
+  const list = p.rsvp || [];
+  const mine = list.find((r) => r.u === me.id)?.a;
+  return (
+    <div className="rsvp">
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {RSVP.map(([k, l, e]) => {
+          const n = list.filter((r) => r.a === k).length;
+          return <button key={k} type="button" className={`rsvp-btn r-${k} ${mine === k ? 'on' : ''}`} aria-pressed={mine === k} onClick={() => !preview && run(() => api.rsvpPost(p.id, mine === k ? '' : k), mine === k ? 'Réponse retirée' : 'Réponse envoyée')}>{e} {l}{n > 0 && <b>{n}</b>}</button>;
+        })}
+      </div>
+      {list.some((r) => r.a === 'oui') && <span className="rsvp-who">{list.filter((r) => r.a === 'oui').slice(0, 12).map((r) => <Avatar key={r.u} person={people(r.u)} small />)}</span>}
+    </div>
+  );
+}
+
+const LEVEL = { info: 'Pour info', important: 'Important', urgent: 'Urgent' };
+/** Communiqué : bandeau officiel et accusé de lecture. */
+function ReadBlock({ p, preview }) {
+  const { me, people, data, run } = useApp();
+  const r = p.reads || { count: 0, mine: false, who: null };
+  const team = data.users.filter((u) => u.active).length;
+  return (
+    <div className="ack row" style={{ gap: 10, flexWrap: 'wrap' }}>
+      {r.mine
+        ? <span className="pill t-good"><Icon name="check" size={12} /> Lu</span>
+        : <Btn small kind="dark" onClick={() => !preview && run(() => api.readPost(p.id), 'Merci, c’est noté')}><Icon name="check" size={13} /> J’ai lu</Btn>}
+      <span className="small faint" title={r.who ? r.who.map((u) => people(u)?.full_name).join(', ') : ''}><Icon name="eye" size={13} /> Lu par {r.count} sur {team}</span>
+      {me.role === 'admin' && r.who && r.count < team && <span className="small faint">Pas encore : {data.users.filter((u) => u.active && !r.who.includes(u.id)).map((u) => firstName(u.full_name)).slice(0, 8).join(', ')}</span>}
+    </div>
+  );
+}
+
+export function PostCard({ p, hero, preview }) {
+  const { me, people, run, go } = useApp();
   const author = people(p.created_by);
   const mine = p.created_by === me.id || me.role === 'admin';
   const k = POST_KIND[p.kind] || POST_KIND.news;
   const domain = p.url ? p.url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0] : '';
   // La pub du jour s'affiche toujours en grand visuel : l'image jointe, ou une affiche aux couleurs de Facto.
-  const visual = p.image_path
-    ? <><img src={api.imageUrl(p.image_path)} alt="" />{p.kind === 'pub' && p.url && <span className="play" aria-hidden="true"><Icon name="play" size={26} /></span>}</>
+  const src = p.image_src || (p.image_path ? api.imageUrl(p.image_path) : null);
+  const visual = src
+    ? <><img src={src} alt="" />{p.kind === 'pub' && p.url && <span className="play" aria-hidden="true"><Icon name="play" size={26} /></span>}</>
     : p.kind === 'pub'
       ? <span className="pub-poster"><span className="play" aria-hidden="true"><Icon name="play" size={30} /></span><b>{p.title}</b>{(p.source || domain) && <span className="src">{p.source || domain}</span>}</span>
       : null;
   return (
-    <article className={`card post k-${p.kind} ${p.pinned ? 'pinned' : ''} ${hero ? 'hero' : ''}`}>
+    <article className={`card post k-${p.kind} ${p.pinned ? 'pinned' : ''} ${hero ? 'hero' : ''} ${p.data?.color ? 'tinted' : ''} ${p.data?.level ? `lv-${p.data.level}` : ''}`} style={p.data?.color ? { '--pc': p.data.color } : undefined}>
+      {p.kind === 'communique' && <span className="comm-band"><Icon name="megaphone" size={14} /> Communiqué de la Direction{p.data?.level && p.data.level !== 'info' ? ` · ${LEVEL[p.data.level]}` : ''}</span>}
       {hero && <span className="hero-tag"><Icon name="video" size={13} /> {p.auto ? 'L’actu créa du jour' : 'La pub du jour'}</span>}
       {visual && (p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener" className="post-img" aria-label={`Regarder : ${p.title}`}>{visual}</a> : <div className="post-img">{visual}</div>)}
       <div className="post-body">
         <div className="spread">
           <span className="row" style={{ gap: 6 }}><span className={`pill post-kind k-${p.kind}`}><Icon name={k.icon} size={12} /> {k.label}</span>{p.pinned && <span className="pill t-neutral"><Icon name="pin" size={11} /> épinglé</span>}</span>
-          {mine && (
+          {mine && !preview && (
             <span className="row" style={{ gap: 2 }}>
+              {me.role === 'admin' && !p.auto && p.kind !== 'santa' && <button type="button" className="icon-btn sm" aria-label="Modifier dans le studio" title="Modifier dans le studio" onClick={() => go('contenu', { edit: p.id })}><Icon name="edit" size={13} /></button>}
               {me.role === 'admin' && p.kind !== 'santa' && <button type="button" className="icon-btn sm" aria-label={p.pinned ? 'Désépingler' : 'Épingler'} title={p.pinned ? 'Désépingler' : 'Épingler'} onClick={() => run(() => api.updatePost(p.id, { pinned: !p.pinned }), p.pinned ? 'Désépinglé' : 'Épinglé')}><Icon name="pin" size={13} /></button>}
               {p.kind !== 'santa' && <button type="button" className="icon-btn sm" aria-label="Retirer la publication" title="Retirer" onClick={() => run(() => api.deletePost(p.id), 'Publication retirée')}><Icon name="trash" size={13} /></button>}
             </span>
           )}
         </div>
-        {!(p.kind === 'pub' && !p.image_path) && <h3>{p.title}</h3>}
-        {p.event_date && <p className="small"><Icon name="calendar" size={13} /> {fmtDate(p.event_date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>}
+        {!(p.kind === 'pub' && !src) && <h3>{p.title}</h3>}
+        {p.kind === 'bravo' && p.data?.people?.length > 0 && (
+          <div className="bravo-people">{p.data.people.map((u) => <span key={u} className="bravo-person"><Avatar person={people(u)} /><b>{firstName(people(u)?.full_name)}</b></span>)}<span className="bravo-emoji" aria-hidden="true">{p.data.emoji || '👏'}</span></div>
+        )}
+        {p.event_date && <p className="small event-when"><Icon name="calendar" size={13} /> {fmtDate(p.event_date, { weekday: 'long', day: 'numeric', month: 'long' })}{p.data?.time ? ` à ${p.data.time.replace(':', ' h ')}` : ''}{p.data?.place ? <> · <Icon name="flag" size={12} /> {p.data.place}</> : null}</p>}
         {p.body && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{p.body}</p>}
+        {p.kind === 'poll' && <PollBlock p={p} preview={preview} />}
+        {(p.kind === 'event' && p.data?.rsvp !== false && (p.rsvp || preview || p.data?.rsvp)) && <RsvpBlock p={p} preview={preview} />}
+        {(p.kind === 'communique' && p.data?.ack) && <ReadBlock p={p} preview={preview} />}
         {p.url && (p.auto
           ? <a className="btn dark more-btn" href={p.url} target="_blank" rel="noreferrer noopener">En savoir plus sur {p.source || domain} <Icon name="arrow" size={14} /></a>
           : p.kind === 'pub'
           ? <a className="btn dark" href={p.url} target="_blank" rel="noreferrer noopener"><Icon name="play" size={14} /> Regarder la pub{domain ? ` sur ${domain}` : ''}</a>
-          : <a className="btn sm" href={p.url} target="_blank" rel="noreferrer noopener"><Icon name="link" size={13} /> Ouvrir {domain || 'le lien'}</a>)}
+          : <a className="btn sm" href={p.url} target="_blank" rel="noreferrer noopener"><Icon name="link" size={13} /> {p.data?.cta || `Ouvrir ${domain || 'le lien'}`}</a>)}
         <div className="spread">
           <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
             {REACTIONS.map((e) => {
               const who = p.reactions.filter((r) => r.e === e);
               const on = who.some((r) => r.u === me.id);
-              return <button key={e} type="button" className={`react ${on ? 'on' : ''} ${who.length ? '' : 'empty'}`} aria-pressed={on} title={who.map((r) => firstName(people(r.u)?.full_name)).join(', ')} onClick={() => run(() => api.reactPost(p.id, e))}>{e}{who.length > 0 && <span>{who.length}</span>}</button>;
+              return <button key={e} type="button" className={`react ${on ? 'on' : ''} ${who.length ? '' : 'empty'}`} aria-pressed={on} title={who.map((r) => firstName(people(r.u)?.full_name)).join(', ')} onClick={() => !preview && run(() => api.reactPost(p.id, e))}>{e}{who.length > 0 && <span>{who.length}</span>}</button>;
             })}
           </span>
           <span className="small faint row" style={{ gap: 6 }}>{author ? <><Avatar person={author} small />{firstName(author.full_name)}</> : p.auto ? <><Icon name="globe" size={13} />{p.source || domain}, automatiquement</> : null} · {fmtDateTime(p.created_at)}</span>
@@ -203,10 +284,10 @@ function ActuCrea({ list }) {
 }
 
 export default function Une() {
-  const { me, data } = useApp();
+  const { me, data, go } = useApp();
   const [form, setForm] = useState(false);
   const [kind, setKind] = useState('');
-  const all = (data.posts || []).filter((p) => p.kind !== 'santa' && (!kind || p.kind === kind));
+  const all = (data.posts || []).filter((p) => p.kind !== 'santa' && p.live !== false && (!kind || p.kind === kind));
   // La pub du jour la plus récente (moins de 2 jours) passe en tête, en grand.
   const hero = all.find((p) => p.kind === 'pub' && Date.now() - new Date(p.created_at).getTime() < 2 * 864e5);
   // Les autres articles de l'actu créa (lus sur Creapills) vont dans une liste compacte, sauf si on filtre sur l'actu créa.
@@ -216,7 +297,10 @@ export default function Une() {
     <div className="page">
       <div className="page-head">
         <div><p className="eyebrow">La vie de l’agence</p><h1>À la une</h1><p className="sub">Les actus de Facto, la pub du jour, les événements, les anniversaires et les badges du mois.</p></div>
-        <Btn kind="dark" arrow onClick={() => setForm(true)}>Publier</Btn>
+        <span className="row" style={{ gap: 8 }}>
+          {me.role === 'admin' && <Btn onClick={() => go('contenu')}><Icon name="megaphone" size={15} /> Studio de contenu</Btn>}
+          <Btn kind="dark" arrow onClick={() => (me.role === 'admin' ? go('contenu', { create: 'news' }) : setForm(true))}>Publier</Btn>
+        </span>
       </div>
       <Nudges />
       <div className="une-grid">

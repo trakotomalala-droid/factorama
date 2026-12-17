@@ -348,6 +348,7 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
   .side-foot .me-link > span, .side-foot .timer small, .presence-select { display: none; }
   .side-foot .me { padding: 0; background: none; }
   .mascot .brio-img { width: 66px; height: 60px; }
+  .brio3d-live { transform: translateX(-50%) scale(.7); transform-origin: 50% 100%; bottom: -11px; }
   .notif-panel { left: 16px; top: 80px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields, .type-grid { grid-template-columns: minmax(0, 1fr); }
@@ -946,12 +947,12 @@ a.post-img { text-decoration: none; }
 .brio-count { position: absolute; top: -4px; right: -6px; display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px 3px 6px; border-radius: 99px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 4px 12px rgba(233, 71, 63, .45); animation: count-pop .5s cubic-bezier(.3, 1.6, .5, 1) both, count-pulse 2s ease-in-out 1s infinite; }
 @keyframes count-pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes count-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(233, 71, 63, .5); } 50% { box-shadow: 0 0 0 8px rgba(233, 71, 63, 0); } }
-.mascot-btn.idle-wave .brio-img { animation: idle-wave 1.6s ease-in-out; transform-origin: 50% 90%; }
-.mascot-btn.idle-jump .brio-img { animation: idle-jump 1.2s cubic-bezier(.3, 1.4, .5, 1); }
-.mascot-btn.idle-spin .brio-img { animation: idle-spin 1.3s ease-in-out; }
-.mascot-btn.idle-look .brio-img { animation: idle-look 1.6s ease-in-out; }
-.mascot-btn.idle-wiggle .brio-img { animation: idle-wiggle .9s ease-in-out; }
-.mascot-btn.asleep .brio-img { animation: idle-breathe 3.2s ease-in-out infinite; filter: saturate(.7); transform-origin: 50% 100%; }
+.mascot-btn.idle-wave .brio-body { animation: idle-wave 1.6s ease-in-out; transform-origin: 50% 90%; }
+.mascot-btn.idle-jump .brio-body { animation: idle-jump 1.2s cubic-bezier(.3, 1.4, .5, 1); }
+.mascot-btn.idle-spin .brio-body { animation: idle-spin 1.3s ease-in-out; }
+.mascot-btn.idle-look .brio-body { animation: idle-look 1.6s ease-in-out; }
+.mascot-btn.idle-wiggle .brio-body { animation: idle-wiggle .9s ease-in-out; }
+.mascot-btn.asleep .brio-body { animation: idle-breathe 3.2s ease-in-out infinite; filter: saturate(.7); transform-origin: 50% 100%; }
 @keyframes idle-wave { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-12deg); } 30% { transform: rotate(10deg); } 45% { transform: rotate(-10deg); } 60% { transform: rotate(8deg); } 75% { transform: rotate(-4deg); } }
 @keyframes idle-jump { 0%, 100% { transform: translateY(0) scale(1); } 20% { transform: translateY(4px) scale(1.06, .92); } 45% { transform: translateY(-26px) scale(.96, 1.05); } 70% { transform: translateY(0) scale(1.04, .95); } }
 @keyframes idle-spin { 0% { transform: rotateY(0); } 100% { transform: rotateY(360deg); } }
@@ -1015,7 +1016,7 @@ a.post-img { text-decoration: none; }
 .pong-board b { font-weight: 500; }
 .pong-me { width: 10px; height: 10px; background: #E9473F; transform: rotate(45deg); border-radius: 2px; }
 @media (max-width: 860px) { .brio-face-caption .small.faint { display: none; } }
-@media (prefers-reduced-motion: reduce) { .mascot-btn .brio-img, .brio-count, .zzz i, .brio-face, .brio-dtile, .brio-eyes svg { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .mascot-btn .brio-img, .mascot-btn .brio-body, .brio-count, .zzz i, .brio-face, .brio-dtile, .brio-eyes svg { animation: none !important; } }
 
 /* L'actu créa automatique (Creapills) */
 .more-btn { align-self: flex-start; font-size: 15px; padding: 11px 20px; }

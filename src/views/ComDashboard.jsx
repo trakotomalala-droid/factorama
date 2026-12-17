@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { dossierLabel, fmtOral, isDone, searchText } from '../lib/utils.js';
 import { cardState, cardVars } from '../lib/cards.js';
 import { CardBoard } from '../components/Cards.jsx';
+import { BrioStill } from '../components/Brio3D.jsx';
 import { Avatars, Btn, Due, Empty, FilterChips, Icon, NumberTicker, StatusPill, TypeTags } from '../components/ui.jsx';
 
 const ORDER = { relecture: 0, brouillon: 1, envoye: 2, en_cours: 3, livre: 4, termine: 5 };
@@ -24,7 +25,7 @@ export function UpcomingOrals({ briefs }) {
   return [...list.slice(0, max).map(({ b, mins }) => (
     <div key={b.id} className={`oral-alert ${mins <= 30 ? '' : 'calm'}`} role="status">
       {mins <= 30 && <span className="ring" aria-hidden="true" />}
-      <img src="./brio/brio-brief-oral.svg" alt="" width="64" height="58" />
+      <BrioStill mood="brief-oral" width="64" height="58" />
       <p>Brief oral {mins > 60 ? `le ${fmtOral(b)}` : mins > 0 ? `dans ${mins} min · ${b.oral_place}` : `maintenant · ${b.oral_place}`}
         <span>« {b.project_name} » avec {b.assignees.map((a) => people(a)?.full_name?.split(' ')[0]).join(', ') || 'le créa'}</span></p>
       <Btn kind="ghost" small onClick={() => open(b.id)}>Voir le brief</Btn>
