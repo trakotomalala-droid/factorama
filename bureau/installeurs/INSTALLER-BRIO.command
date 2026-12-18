@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installe Brio sur ce Mac : copie dans Applications, autorisation, lancement.
 # Double-clic (la première fois : clic droit > Ouvrir).
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/fichiers" 2>/dev/null || cd "$(dirname "$0")"
 echo ""
 echo "  Installation de Brio, le compagnon de FACTORAMA"
 echo "  ------------------------------------------------"

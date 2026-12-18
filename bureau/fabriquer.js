@@ -12,7 +12,9 @@ function assembler(c, dossier) {
   const nom = NOMS[c]; const dest = path.join(__dirname, 'paquets', nom);
   fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true });
   if (c.startsWith('darwin')) {
-    fs.renameSync(path.join(dossier, 'Brio.app'), path.join(dest, 'Brio.app'));
+    // L'application est rangée à part : on ne doit pas l'ouvrir directement (le Mac dirait « endommagé »), on passe par l'installeur.
+    fs.mkdirSync(path.join(dest, 'fichiers'));
+    fs.renameSync(path.join(dossier, 'Brio.app'), path.join(dest, 'fichiers', 'Brio.app'));
     fs.copyFileSync(path.join(INST, 'INSTALLER-BRIO.command'), path.join(dest, 'INSTALLER-BRIO.command'));
     fs.chmodSync(path.join(dest, 'INSTALLER-BRIO.command'), 0o755);
   } else {
