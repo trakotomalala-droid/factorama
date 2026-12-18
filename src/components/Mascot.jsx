@@ -20,7 +20,8 @@ const REACT = {
   chat: 'message', dm: 'message', mention: 'message', message: 'message', post: 'point', oral: 'point', oral_ack: 'message',
   modif: 'surprise', retouche: 'surprise', updated: 'surprise', badge: 'dance', birthday: 'dance', santa: 'dance', overtime: 'yawn',
 };
-import { brioOutfit } from './BrioLife.jsx';
+import { CHARS, brioConf, dayMood, mayTalk, nextGap, nickOf, noteTic, noteWin, outfitFor, pickIdle, spendTalk, working } from '../lib/brioPerso.js';
+import BrioSouvenirs from './BrioSouvenirs.jsx';
 
 /*
  * Brio, la mascotte de FACTORAMA (version 4 validée).
@@ -131,6 +132,7 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
   const open = (p) => () => { setPanel(p); setFocus(p === 'duel' ? 4 : 0); setPage(0); };
   const back = () => { setPanel(null); setFocus(panel === 'duel' ? 7 : 8); };
   const sounds = prefs.sounds !== false;
+  const brioVoice = prefs.brio_voice !== false;
   const ic = (name) => <Icon name={name} size={20} />;
   // Les cases gauche et droite du milieu restent libres : ce sont les yeux de Brio.
   const menu = [
@@ -147,7 +149,9 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
     { key: 'tip', icon: ic('star'), label: 'Astuce', title: 'Une astuce', sub: 'Brio en a plein', onClick: open('tip') },
   ];
   const settings = [
-    { key: 'sounds', icon: ic(sounds ? 'bell' : 'x'), label: sounds ? 'Sons' : 'Muet', title: sounds ? 'Couper les sons' : 'Remettre les sons', sub: sounds ? 'Les sons sont activés' : 'Les sons sont coupés', onClick: () => run(() => api.updateMe({ prefs: { sounds: !sounds } }), sounds ? 'Sons coupés' : 'Sons activés') },
+    { key: 'voice', icon: ic(brioVoice ? 'chat' : 'x'), title: brioVoice ? 'Couper la voix de Brio' : 'Remettre la voix de Brio', onClick: () => run(() => api.updateMe({ prefs: { brio_voice: !brioVoice } }), brioVoice ? 'Brio se tait. Les sons des notifications restent.' : 'Brio a retrouvé sa voix') },
+    { key: 'sounds', icon: ic(sounds ? 'bell' : 'x'), label: sounds ? 'Sons' : 'Muet', title: sounds ? 'Couper tous les sons' : 'Remettre les sons', sub: sounds ? 'Les sons sont activés' : 'Les sons sont coupés', onClick: () => run(() => api.updateMe({ prefs: { sounds: !sounds } }), sounds ? 'Sons coupés' : 'Sons activés') },
+    { key: 'souvenirs', icon: ic('star'), title: 'Nos souvenirs', onClick: () => setPanel('souvenirs') },
     { key: 'pause', icon: ic('pause'), label: 'Pause', title: 'Mettre Brio en pause', sub: 'Il revient depuis « Mon espace »', onClick: act(() => run(() => api.updateMe({ prefs: { brio: false } }), 'Brio fait une pause. Il revient depuis « Mon espace ».')) },
   ];
   // Défier : les collègues en losanges (connectés d'abord), « Retour » au centre.
@@ -163,8 +167,8 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
   duel[4] = { key: 'back', icon: ic('back'), label: 'Retour', title: 'Retour au menu', sub: 'Revenir au menu de Brio', onClick: back };
   if (colleagues.length > 6) duel[8] = { key: 'more', icon: ic('arrow'), label: 'Suivants', title: 'Collègues suivants', sub: 'Voir les autres collègues', onClick: () => setPage((p) => ((p + 1) * perPage >= colleagues.length ? 0 : p + 1)) };
   const items = panel === 'duel' ? duel : menu;
-  const cur = panel !== 'tip' ? items[focus] || items.find(Boolean) : null;
-  const title = panel === 'duel' ? 'Qui veut perdre au Pong ?' : panel === 'tip' ? 'L’astuce de Brio' : `Salut ${first(me.full_name)} ! On fait quoi ?`;
+  const cur = panel !== 'tip' && panel !== 'souvenirs' ? items[focus] || items.find(Boolean) : null;
+  const title = panel === 'duel' ? 'Qui veut perdre au Pong ?' : panel === 'tip' ? 'L’astuce de Brio' : panel === 'souvenirs' ? 'Nos souvenirs' : `Salut ${nickOf(brioConf(prefs), me.full_name)} ! On fait quoi ?`;
   return (
     <BrioHead
       label="Le menu de Brio"
@@ -174,6 +178,7 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
       caption={(
         <>
           <p className="brio-cap-hello">{title}</p>
+          {panel === 'souvenirs' && <BrioSouvenirs />}
           {cur && <p className="brio-cap-now" aria-live="polite"><b>{cur.title}</b><span>{cur.sub}</span></p>}
           <span className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
             {panel === 'tip' && <button type="button" className="btn pink sm" onClick={() => setTipIdx((i) => i + 1)}>Une autre astuce</button>}
@@ -185,13 +190,19 @@ function BrioScreen({ onClose, tips, unread, chatUnread }) {
         </>
       )}
     >
-      {panel !== 'tip' && <DiamondGrid key={`${panel}-${page}`} items={items} focus={items[focus] ? focus : items.findIndex(Boolean)} setFocus={setFocus} />}
+      {panel !== 'tip' && panel !== 'souvenirs' && <DiamondGrid key={`${panel}-${page}`} items={items} focus={items[focus] ? focus : items.findIndex(Boolean)} setFocus={setFocus} />}
     </BrioHead>
   );
 }
 
 export default function Mascot({ view, event, shift }) {
-  const { me, data, prefs } = useApp();
+  const { me, data, prefs, run } = useApp();
+  // v2.5 : ses réglages (niveau, ne pas déranger, voix, petit nom, caractère, mémoire).
+  const conf = useMemo(() => brioConf(prefs), [prefs]);
+  const confRef = useRef(conf); confRef.current = conf;
+  const saveMem = (mem) => run(() => api.updateMe({ prefs: { brio_mem: mem } }));
+  const [delivered, setDelivered] = useState(0);
+  useEffect(() => { const f = () => api.brio().then((r) => setDelivered(r.delivered)).catch(() => {}); f(); const t = setInterval(f, 15 * 60e3); return () => clearInterval(t); }, [me.id]);
   const [open, setOpen] = useState(false);
   const [mood, setMood] = useState('accueil');
   const [say, setSay] = useState(null);
@@ -205,6 +216,7 @@ export default function Mascot({ view, event, shift }) {
   const on3d = useBrio3D();
   const [fail3d, setFail3d] = useState(false);
   const use3d = on3d && !fail3d;
+  const use3dRef = useRef(use3d); use3dRef.current = use3d;
   const ctl = useRef(null);
   const root = useRef(null);
   const flying = useRef(false);
@@ -232,13 +244,20 @@ export default function Mascot({ view, event, shift }) {
     setAsleep(false); activity.current = Date.now();
     if (k === 'flyin') fly('point'); else ctl.current?.play(k);
   };
-  const voice = () => { if (prefs.sounds !== false) ding('brio'); };
+  const voice = () => ding('brio'); // la voix de Brio suit son propre interrupteur (setBrioVoice)
+  /** Il parle de lui-même : seulement dans le budget du jour (Normal : 3 fois). */
+  const talk = () => { if (!mayTalk(me.id, confRef.current)) return false; spendTalk(me.id); voice(); return true; };
   // Les numéros de Brio (boire de l'eau et griller un circuit, partir en vacances, se recharger…) : jamais deux fois de suite le même.
   const [gag, setGag] = useState('');
   const bag = useRef(makeBag());
   const gagTimer = useRef();
   const [gagLine, setGagLine] = useState('');
-  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); setGagLine(gagText(g)); ctl.current?.play(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
+  const playGag = (g, ms) => {
+    clearTimeout(gagTimer.current);
+    // En 3D, le numéro est entièrement en volume : pas de dessin par-dessus. Il ne commente que s'il lui reste des paroles (niveau Animé).
+    if (use3d) { ctl.current?.play(g); const line = gagText(g); if (line && confRef.current.level === 'anime' && mayTalk(me.id, confRef.current)) { spendTalk(me.id); setGag(g); setGagLine(line); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); } return; }
+    setGag(g); setGagLine(gagText(g)); ctl.current?.play(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g));
+  };
   // v2.4 : une partie d'échecs proposée de temps en temps (mat en un coup).
   const [chess, setChess] = useState(null); // null | { ask: true } | { puzzle }
   // v2.4 : il lévite avec une loupe pendant une recherche.
@@ -248,8 +267,8 @@ export default function Mascot({ view, event, shift }) {
     window.addEventListener('factorama:recherche-on', on); window.addEventListener('factorama:recherche-off', off);
     return () => { window.removeEventListener('factorama:recherche-on', on); window.removeEventListener('factorama:recherche-off', off); };
   }, []);
-  const [outfit, setOutfit] = useState(() => brioOutfit(me));
-  useEffect(() => { const t = setInterval(() => setOutfit(brioOutfit(me)), 10 * 60e3); return () => clearInterval(t); }, [me]);
+  const [outfit, setOutfit] = useState(() => outfitFor(me, conf, delivered));
+  useEffect(() => { setOutfit(outfitFor(me, conf, delivered)); const t = setInterval(() => setOutfit(outfitFor(me, confRef.current, delivered)), 10 * 60e3); return () => clearInterval(t); }, [me, conf.acc, delivered]); // eslint-disable-line react-hooks/exhaustive-deps
   // Les conseils de Brio (bon appétit, pause, verre d'eau…) arrivent par un événement.
   useEffect(() => {
     const on = (e) => {
@@ -258,12 +277,12 @@ export default function Mascot({ view, event, shift }) {
       setMood(MOODS.includes(m) ? m : 'accueil'); setSay(text); setOpen(true); setPlay((p) => p + 1);
       const map = { eat: 'eat', stretch: 'stretch', shiver: 'shiver', yawn: 'yawn', drink: 'drink', dance: 'dance' };
       if (g) playGag(map[g] || g, 5200);
-      if (prefs.sounds !== false) ding('brio');
+      talk();
       clearTimeout(on.t); on.t = setTimeout(() => { setMood('neutre'); setOpen(false); setSay(null); }, 9000);
     };
     window.addEventListener('factorama:brio', on);
     return () => window.removeEventListener('factorama:brio', on);
-  }, [prefs.sounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unread = data.notifications.filter((n) => !n.read).length;
   // v2.4 : un brief urgent non lu ? Brio panique, gyrophare allumé (et recommence tant que ce n'est pas lu).
@@ -271,7 +290,7 @@ export default function Mascot({ view, event, shift }) {
   useEffect(() => {
     if (!urgent) return undefined;
     const go = () => { setAsleep(false); ctl.current?.play('panic'); };
-    const t0 = setTimeout(go, 600); const iv = setInterval(go, 40000);
+    const t0 = setTimeout(go, 600); const iv = setInterval(go, 60000);
     return () => { clearTimeout(t0); clearInterval(iv); };
   }, [urgent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => unreadCounts(data, me), [data, me]);
@@ -308,8 +327,22 @@ export default function Mascot({ view, event, shift }) {
     return () => clearInterval(t);
   }, [news]);
 
-  // Petit bonjour à l'arrivée.
-  useEffect(() => { const t = setTimeout(() => setMood('neutre'), 4000); return () => clearTimeout(t); }, []);
+  // Petit bonjour à l'arrivée (une fois par jour, avec son caractère et l'humeur de la journée).
+  useEffect(() => {
+    const t = setTimeout(() => setMood('neutre'), 4000);
+    const key = `fz_brio_bonjour_${me.id}_${new Date().toISOString().slice(0, 10)}`;
+    let said = false; try { said = !!localStorage.getItem(key); } catch { /* rien */ }
+    const t2 = setTimeout(() => {
+      if (said || confRef.current.level === 'discret') return;
+      try { localStorage.setItem(key, '1'); } catch { /* rien */ }
+      const c = confRef.current; const dm = dayMood();
+      if (!talk()) return;
+      setSay(`${CHARS[c.char].hello(nickOf(c, me.full_name))}${dm ? ` ${dm.line}` : ''}`); setMood('accueil'); setOpen(true); setPlay((p) => p + 1);
+      if (dm) setTimeout(() => ctl.current?.play(dm.gesture), 1800);
+      setTimeout(() => { setOpen(false); setSay(null); setMood('neutre'); }, 8000);
+    }, 2500);
+    return () => { clearTimeout(t); clearTimeout(t2); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Réagit aux moments importants (brief envoyé, livraison, validation, erreur, notification…)
   useEffect(() => {
@@ -327,34 +360,46 @@ export default function Mascot({ view, event, shift }) {
   useEffect(() => { if (idle) ctl.current?.play(idle); }, [idle]);
   useEffect(() => { const on = (e) => reactTo(e.detail?.kind); window.addEventListener('factorama:brio-react', on); return () => window.removeEventListener('factorama:brio-react', on); });
 
-  // Vie de Brio : un petit geste de temps en temps, une sieste si personne ne bouge, un réveil en douceur.
+  // Vie de Brio (v2.5) : il respire et cligne des yeux ; un petit geste seulement de temps en temps, selon son niveau,
+  // jamais pendant qu'on tape ou qu'on dessine (« Ne pas déranger »), et une sieste si personne ne bouge.
   useEffect(() => {
     const wake = () => { activity.current = Date.now(); setAsleep((a) => { if (a) { setMood('accueil'); setPlay((p) => p + 1); setTimeout(() => setMood('neutre'), 2500); } return false; }); };
     const evs = ['mousemove', 'keydown', 'pointerdown', 'scroll'];
     evs.forEach((e) => window.addEventListener(e, wake, { passive: true }));
     let t;
-    const tick = () => {
-      if (Date.now() - activity.current > 3 * 60e3) setAsleep(true);
-      else if (!document.hidden && prefs.brio_gags !== false && ctl.current && Math.random() < 0.12 && !document.querySelector('.mascot-bubble')) fly();
-      else if (!document.hidden && prefs.brio_gags !== false && ctl.current && Math.random() < 0.05 && !document.querySelector('.mascot-bubble')) { setChess({ ask: true }); ctl.current.play('think'); }
-      else if (!document.hidden && prefs.brio_gags !== false && Math.random() < 0.45 && !document.querySelector('.mascot-bubble')) playGag(bag.current());
-      else if (!document.hidden) { setIdle(IDLE[Math.floor(Math.random() * IDLE.length)]); setTimeout(() => setIdle(''), 1700); }
-      t = setTimeout(tick, 16000 + Math.random() * 18000);
-    };
-    t = setTimeout(tick, 9000);
+    const schedule = (ms) => { clearTimeout(t); t = setTimeout(tick, ms); };
+    function tick() {
+      const c = confRef.current;
+      if (Date.now() - activity.current > 3 * 60e3) { setAsleep(true); schedule(60e3); return; }
+      const gap = nextGap(c);
+      if (gap == null) { schedule(60e3); return; } // Discret : aucun geste spontané
+      const free = !document.hidden && !document.querySelector('.mascot-bubble') && !flying.current && !ctl.current?.busy;
+      if (!free || working(c)) { schedule(30e3); return; } // il attend une pause
+      const g = pickIdle(c);
+      if (!use3dRef.current) { setIdle(IDLE[Math.floor(Math.random() * IDLE.length)]); setTimeout(() => setIdle(''), 1700); }
+      else if (g === 'fly') fly();
+      else if (g === 'chess') { setChess({ ask: true }); ctl.current?.play('think'); }
+      else if (!c.gags && !['walk', 'look', 'wave', 'stretch'].includes(g)) ctl.current?.play('look');
+      else playGag(g);
+      schedule(gap);
+    }
+    schedule(Math.min(60e3, nextGap(confRef.current) ?? 60e3));
     return () => { clearTimeout(t); evs.forEach((e) => window.removeEventListener(e, wake)); };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Une notification arrive : la tête grossit et Brio fait coucou (toutes les 20 s tant que c'est non lu).
+  // v2.5 : il rappelle les nouveautés toutes les 3 minutes (pas pendant qu'on travaille), au lieu de toutes les 20 secondes.
   useEffect(() => {
     if (!alert) return undefined;
     setIdle('idle-wave');
     const off = setTimeout(() => setIdle(''), 1700);
-    const iv = setInterval(() => { setIdle('idle-wave'); setTimeout(() => setIdle(''), 1700); }, 20000);
+    const iv = setInterval(() => { if (working(confRef.current)) return; setIdle('idle-wave'); setTimeout(() => setIdle(''), 1700); }, 180000);
     return () => { clearTimeout(off); clearInterval(iv); };
   }, [alert, unread, chatUnread]);
 
   const click = () => {
+    // Ses manies : le geste sur lequel on clique le plus devient son tic.
+    const g = ctl.current?.gesture; if (g && !['wave', 'bounce', 'surprise', 'point', 'message'].includes(g)) saveMem(noteTic(confRef.current.mem, g));
     voice();
     if (alert && !open) { setToasts([]); setNews((x) => !x); return; }
     setOpen((o) => !o); setSay(null); setMood((m) => (m === 'accueil' ? 'neutre' : 'accueil')); setPlay((p) => p + 1);
@@ -378,7 +423,7 @@ export default function Mascot({ view, event, shift }) {
             )}
           </div>
         )}
-        {asleep && !open && <span className="zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
+        {asleep && !open && !use3d && <span className="zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
         {gag && !open && !asleep && gagLine && <span className="gag-say" aria-hidden="true">{gagLine}</span>}
         {chess && !open && (
           <div className="mascot-bubble brio-says chess-bubble" role="dialog" aria-label="Échecs avec Brio">
@@ -389,13 +434,13 @@ export default function Mascot({ view, event, shift }) {
                 <button type="button" className="cp-btn" onClick={() => setChess(null)}>Pas maintenant</button>
               </span>
             </>) : (
-              <BrioChess puzzle={chess.puzzle} onWin={() => ctl.current?.play('party')} onMiss={() => ctl.current?.play('shake')} onClose={() => setChess(null)} />
+              <BrioChess puzzle={chess.puzzle} onWin={() => { ctl.current?.play('party'); saveMem(noteWin(confRef.current.mem, 'chess')); }} onMiss={() => ctl.current?.play('shake')} onClose={() => setChess(null)} />
             )}
           </div>
         )}
         <button
           type="button"
-          className={`mascot-btn ${use3d ? 'b3d' : ''} ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag ? `gag gag-${gag}` : ''}`}
+          className={`mascot-btn ${use3d ? 'b3d' : ''} ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag && !use3d ? `gag gag-${gag}` : ''}`}
           onClick={click}
           onContextMenu={(e) => { e.preventDefault(); voice(); setOpen(false); setNews(false); setScreen(true); }}
           aria-expanded={open || news}
@@ -406,7 +451,7 @@ export default function Mascot({ view, event, shift }) {
               ? <BrioLive3D ctlRef={ctl} mood={shownMood} pulse={play2} outfit={outfit} asleep={asleep} onFail={() => setFail3d(true)} />
               : <BrioLive key={`${shownMood}-${play2}`} className="brio-img enter" mood={shownMood} outfit={outfit} gag={asleep ? '' : gag} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
             {use3d && <span className="brio-img brio3d-box" role="img" aria-label={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
-            <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />
+            {!use3d && <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />}
           </span>
           {alert && <span className="brio-count" aria-label={`${unread + chatUnread} nouveautés`}><Icon name={chatUnread && !unread ? 'chat' : 'bell'} size={13} />{unread + chatUnread > 99 ? '99+' : unread + chatUnread}</span>}
         </button>

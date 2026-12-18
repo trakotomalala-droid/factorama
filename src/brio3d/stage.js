@@ -7,6 +7,7 @@
  */
 import { animate, createTimeline, stagger } from 'animejs';
 import { THREE, buildBrio, buildScene, makeRenderer } from './model.js';
+import { createEffects, cup, grip, plug, table } from './props.js';
 
 export const MOOD_EYES = { neutre: 'round', accueil: 'happy', succes: 'star', erreur: 'x', attente: 'sleepy', notification: 'round', 'brief-oral': 'happy' };
 const DPR = () => Math.min(2, window.devicePixelRatio || 1);
@@ -39,6 +40,11 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   scene.add(b.root);
   b.root.rotation.y = -0.3;
   const { bodyPivot, body, head, eyes, eyeKinds, armL, armR, outfits, props, dots } = b.parts;
+  const E = createEffects(scene, b); // v2.5 : réacteurs bleus, fumée, notes, étincelles
+  const temp = []; // accessoires posés le temps d'un geste (retirés à la fin, même si le geste est interrompu)
+  const attach = (parent, obj) => { parent.add(obj); temp.push(() => parent.remove(obj)); return obj; };
+  const ticks = new Set(); // petites animations image par image d'un geste (vapeur, marche…)
+  let screen = null; // v2.5 : un dessin sur l'écran de points, image par image (batterie…)
 
   // Cadrage : Brio debout en bas du cadre, de la place au-dessus pour sauter.
   const frame = () => {
@@ -61,7 +67,12 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   };
   window.addEventListener('pointermove', onMove, { passive: true });
 
-  let busy = 0; let asleep = false; let disposed = false; let current = null;
+  // Un geste remplacé par un autre s'arrête net à sa prochaine pause (gen change) : deux gestes ne se battent jamais.
+  let gen = 0;
+  const STOP = new Error('geste interrompu');
+  const wait = (ms) => { const g = gen; return new Promise((r, j) => setTimeout(() => (g === gen ? r() : j(STOP)), ms)); };
+  const done = (tl) => { const g = gen; return new Promise((r, j) => { tl.then(() => (g === gen ? r() : j(STOP))); }); };
+  let gname = ''; let busy = 0; let asleep = false; let disposed = false; let current = null;
   const reset = (ms = 450) => {
     animate(armL.rotation, { x: 0, y: 0, z: armL.userData.rest, duration: ms, ease: 'outElastic(1, .7)' });
     animate(armR.rotation, { x: 0, y: 0, z: armR.userData.rest, duration: ms, ease: 'outElastic(1, .7)' });
@@ -75,11 +86,18 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     animate(eyes.scale, { x: 1, y: 1, duration: ms });
   };
   const run = async (fn) => {
+    if (busy) cleanup(); // un geste en remplace un autre : on range ses accessoires
+    gen += 1;
     const id = Symbol('move'); current = id; busy += 1;
     try { await fn(); } catch { /* geste interrompu */ }
     busy -= 1;
-    if (current === id && !disposed) { reset(); b.setProp('casque', false); b.setProp('eclair', false); b.setProp('jet', false); if (!asleep) b.setEyes(mood === 'attente' ? 'round' : MOOD_EYES[mood] || 'round'); }
+    if (current === id && !disposed) { cleanup(); reset(); b.setProp('casque', false); b.setProp('eclair', false); b.setProp('jet', false); if (!asleep) b.setEyes(mood === 'attente' ? 'round' : MOOD_EYES[mood] || 'round'); }
   };
+  function cleanup() {
+    temp.splice(0).forEach((f) => { try { f(); } catch { /* rien */ } });
+    ticks.clear(); screen = null; eyes.visible = true; E.jets(false); reset(300);
+    D.forEach((d) => { d.v = 0; });
+  }
   const arms = (l, r, ms, ease = 'inOutSine') => [
     animate(armL.rotation, { z: l, duration: ms, ease }), animate(armR.rotation, { z: r, duration: ms, ease }),
   ];
@@ -286,6 +304,7 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     const float = animate(bodyPivot.position, { y: [0.9, 1.15], duration: 900, loop: true, alternate: true, ease: 'inOutSine' });
     const sway = animate(b.root.rotation, { z: [-0.06, 0.06], duration: 1300, loop: true, alternate: true, ease: 'inOutSine' });
     const look = animate(eyes.position, { x: [-0.12, 0.12], duration: 700, loop: true, alternate: true, ease: 'inOutSine' });
+    temp.push(() => { [float, sway, look].forEach((a) => a.pause()); eyes.position.x = 0; b.root.rotation.z = 0; });
     while (holding('search')) { FX.scan(); await wait(1100); }
     float.pause(); sway.pause(); look.pause();
     animate(eyes.position, { x: 0, duration: 300 }); animate(b.root.rotation, { z: 0, duration: 400 });
@@ -300,6 +319,7 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     const t2 = animate(armL.rotation, { z: [-2.6, -1.6], duration: 140, loop: true, alternate: true });
     const t3 = animate(armR.rotation, { z: [1.6, 2.6], duration: 150, loop: true, alternate: true });
     const t4 = animate(bodyPivot.scale, { y: [0.95, 1.08], x: [1.04, 0.96], duration: 180, loop: true, alternate: true });
+    temp.push(() => [t1, t2, t3, t4].forEach((t) => t.pause()));
     let n = 0; while (holding('wriggle')) { if (n++ % 6 === 5) FX.ripple('rouge', 'random', 0.6); await wait(200); }
     [t1, t2, t3, t4].forEach((t) => t.pause());
     b.setEyes('spiral'); await M.wiggle(); await wait(500);
@@ -324,6 +344,7 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     animate(g.scale, { x: 1, y: 1, z: 1, duration: 500, ease: 'outBack(2.5)' }); animate(g.position, { y: 1.0, duration: 500, ease: 'outBack(2)' });
     const spin = animate(g.userData.beam.rotation, { y: [0, Math.PI * 2], duration: 700, loop: true, ease: 'linear' });
     const glow = animate(g.userData.dome, { emissiveIntensity: [0.4, 2.2], duration: 350, loop: true, alternate: true });
+    temp.push(() => { spin.pause(); glow.pause(); b.setProp('gyro', false); g.scale.setScalar(1); if (hat && !b.outfit) b.setOutfit(hat); });
     FX.alarm(Math.round(ms / 420));
     const hop = createTimeline({ defaults: { duration: 130, ease: 'inOutSine' } });
     for (let i = 0; i < Math.round(ms / 260); i++) hop.add(bodyPivot.position, { x: i % 2 ? 0.25 : -0.25, y: [0, 0.3, 0] }).add(armL.rotation, { z: i % 2 ? -2.7 : -1.8 }, '<<').add(armR.rotation, { z: i % 2 ? 1.8 : 2.7 }, '<<').add(head.rotation, { z: i % 2 ? 0.12 : -0.12 }, '<<');
@@ -395,10 +416,127 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     await wait(400); FX.clear(); b.setEyes('star'); await M.jump();
   };
   // L'écran s'anime avec la musique (le casque est déjà dans « music »).
-  { const music = M.music; M.music = async () => { FX.eq(14); return music(); }; }
   { const dance = M.dance; M.dance = async () => { FX.eq(8); return dance(); }; }
   { const party = M.party; M.party = async () => { FX.sparkle('or'); return party(); }; }
   { const msg = M.message; M.message = async () => { FX.talk(900); return msg(); }; }
+
+  /* ---------- v2.5 : les accessoires en 3D, le vol bleu, la promenade, la recharge sur l'écran ---------- */
+  const lerp = (a, c, k) => a + (c - a) * k;
+  // En vol : réacteurs bleus, lumière bleue et fumée au sol (le déplacement à l'écran est fait par la page).
+  M.fly = async (ms = 3200) => {
+    b.setEyes('big'); E.jets(true); screen = (d, t) => 0.6 * Math.max(0, Math.sin(Math.hypot(d.c - 8, d.r - 8) * 0.8 - t * 9)); tint('bleu');
+    await done(createTimeline().add(bodyPivot.position, { y: [0, -0.18], duration: 220 }).add(bodyPivot.position, { y: 0.9, duration: 500, ease: 'outBack(1.4)' }));
+    E.smokeRate = 18; b.setEyes('happy');
+    animate(bodyPivot.rotation, { x: 0.3, duration: 400, ease: 'outQuad' });
+    arms(-1.1, 1.1, 300, 'outBack(2)');
+    const wob = animate(bodyPivot.rotation, { z: [-0.1, 0.1], duration: 460, loop: true, alternate: true, ease: 'inOutSine' });
+    temp.push(() => wob.pause());
+    await wait(Math.max(400, ms - 1100));
+    wob.pause(); E.smokeRate = 75;
+    await done(createTimeline().add(bodyPivot.position, { y: 0, duration: 550, ease: 'inOutQuad' }).add(bodyPivot.rotation, { x: 0, z: 0, duration: 400 }, '<<'));
+    E.landing(); E.jets(false); screen = null; D.forEach((d) => { d.v = 0; });
+    await done(createTimeline().add(bodyPivot.scale, { y: 0.88, x: 1.06, z: 1.06, duration: 110 }).add(bodyPivot.scale, { y: 1, x: 1, z: 1, duration: 480, ease: 'outElastic(1, .5)' }));
+  };
+  // Promenade : il se dandine d'un bord à l'autre de son coin, regarde autour de lui, puis revient à sa place.
+  M.walk = async (ms = 9000) => {
+    const g0 = gen; let dir = Math.random() < 0.5 ? -1 : 1; let x = 0; let ph = 0; let pause = 0; let homing = false; let end = false;
+    tint('rouge'); screen = (d, t) => ((d.c + Math.floor(t * 8)) % 6 === 0 ? 0.45 : 0) * (Math.abs(d.r - 8) < 5 ? 1 : 0.3);
+    const stop = performance.now() + ms;
+    await new Promise((res) => {
+      const f = (t, dt) => {
+        if (!homing && performance.now() > stop) homing = true;
+        if (pause > 0) { pause -= dt; extra.hy = Math.sin(t * 2) * 0.5; bodyPivot.rotation.z = lerp(bodyPivot.rotation.z, 0, 0.2); bodyPivot.position.y = 0; return; }
+        extra.hy = lerp(extra.hy, 0, 0.1);
+        if (homing) dir = x > 0 ? -1 : 1;
+        ph += dt * 9; x += dir * dt * 1.0;
+        bodyPivot.rotation.z = Math.sin(ph) * 0.12; bodyPivot.position.y = Math.abs(Math.sin(ph)) * 0.14;
+        armL.rotation.x = Math.sin(ph) * 0.6; armR.rotation.x = -Math.sin(ph) * 0.6;
+        b.root.position.x = x; b.root.rotation.y = lerp(b.root.rotation.y, dir * 0.75, 0.08);
+        if (homing && Math.abs(x) < 0.05) { b.root.position.x = 0; if (!end) { end = true; ticks.delete(f); res(); } return; }
+        if (!homing && Math.abs(x) > 1.9) { dir = -dir; pause = 1.2; x = Math.sign(x) * 1.9; }
+      };
+      ticks.add(f);
+      temp.push(() => { if (!end) { end = true; res(); } });
+    });
+    if (g0 !== gen) return;
+    screen = null; animate(b.root.rotation, { y: -0.3, duration: 400 });
+  };
+  // Recharge, tout sur son écran : batterie faible qui clignote, la prise 3D se branche sur son flanc, la batterie se remplit.
+  M.charge = async () => {
+    const p = attach(b.root, plug()); const { setT, led, head: plugHead } = p.userData;
+    eyes.visible = false; let level = 0; let low = true;
+    const battery = (d, t) => {
+      const inR = d.r >= 6 && d.r <= 10; const edge = inR && ((d.c === 4 || d.c === 12) || ((d.r === 6 || d.r === 10) && d.c >= 4 && d.c <= 12)); const tip = d.c === 13 && d.r >= 7 && d.r <= 9;
+      const cell = d.r >= 7 && d.r <= 9 && d.c >= 5 && d.c <= 11; const n = Math.max(low ? 1 : 0, Math.round(level * 7));
+      let v = edge || tip ? 0.55 : 0;
+      if (cell && d.c - 5 < n) v = low ? (Math.sin(t * 7) > 0 ? 1.1 : 0.1) : 0.95 + 0.2 * Math.sin(t * 6 - d.c);
+      return v;
+    };
+    screen = battery; tint('rouge');
+    animate(b.root.rotation, { y: 0.55, duration: 700, ease: 'inOutSine' }); // on voit son flanc gauche, où la prise se branche
+    emit('lowbat');
+    await done(createTimeline().add(extra, { hx: 0.22, duration: 900, ease: 'outQuad' }).add(bodyPivot.position, { y: -0.06, duration: 900 }, '<<').add(armL.rotation, { z: -0.08, duration: 900 }, '<<').add(armR.rotation, { z: 0.08, duration: 900 }, '<<'));
+    await wait(1200);
+    await done(animate({ k: 0 }, { k: 1, duration: 1500, ease: 'inOutCubic', onUpdate: (a) => setT(a.targets[0].k) }));
+    const where = new THREE.Vector3(); plugHead.getWorldPosition(where); E.spark(where, 0x9FE8FF, 10); emit('plug');
+    led.material.color.set(0x2BD47D); low = false;
+    await done(createTimeline().add(bodyPivot.position, { y: [-0.06, 0.08, 0], duration: 380, ease: 'outBack' }).add(extra, { hx: 0, duration: 500 }, '<<').add(armL.rotation, { z: armL.userData.rest, duration: 500 }, '<<').add(armR.rotation, { z: armR.userData.rest, duration: 500 }, '<<'));
+    for (let i = 0; i < 4; i++) {
+      const to = (i + 1) / 4; tint(to < 0.4 ? 'rouge' : to < 0.7 ? 'or' : 'vert');
+      await done(animate({ v: level }, { v: to, duration: 1000, ease: 'linear', onUpdate: (a) => { level = a.targets[0].v; } }));
+      emit(`charge${i}`);
+    }
+    await wait(400); screen = null; D.forEach((d) => { d.v = 0; }); eyes.visible = true; b.setEyes('happy');
+    await done(createTimeline().add(bodyPivot.position, { y: [0, 0.4, 0], duration: 600, ease: 'outQuad' }).add(armR.rotation, { z: [armR.userData.rest, 2.4, armR.userData.rest], duration: 900 }, '<<'));
+    await done(animate({ k: 1 }, { k: 0, duration: 1000, ease: 'inOutCubic', onUpdate: (a) => setT(a.targets[0].k) }));
+    await wait(300);
+  };
+  // Pause café : une tasse 3D rouge Facto qui fume, une gorgée, les yeux fermés de plaisir.
+  const holdCup = () => {
+    const c = cup(); c.scale.setScalar(1.15); c.position.set(0, -0.05, 0.36);
+    const h = attach(armR, new THREE.Group()); h.position.set(0.2, -0.82, 0.02); h.add(c);
+    ticks.add((t) => { c.userData.steam.forEach((st, i) => { const k = (t * 0.6 + i / 3) % 1; st.position.y = 0.3 + k * 0.7; st.position.x = (i - 1) * 0.08 + Math.sin(t * 2 + i) * 0.05; st.material.opacity = 0.5 * (1 - k); st.scale.setScalar(0.6 + k); }); c.rotation.x = -armR.rotation.x; });
+    return c;
+  };
+  M.coffee = async () => {
+    holdCup(); tint('or'); screen = (d, t) => 0.35 * Math.max(0, Math.sin(t * 3 + d.r * 0.6));
+    for (let i = 0; i < 2; i++) {
+      await done(createTimeline().add(armR.rotation, { x: -1.35, z: 0.55, duration: 900, ease: 'inOutQuad' }));
+      b.setEyes('happy'); await done(createTimeline().add(extra, { hx: -0.15, duration: 400 }).add(extra, { hx: 0, duration: 600, delay: 900 }));
+      await done(createTimeline().add(armR.rotation, { x: -0.5, z: 0.35, duration: 800 })); b.setEyes('round');
+      await wait(900);
+    }
+  };
+  // Un verre d'eau… dans la tasse : court-circuit !
+  { const drink = M.drink; M.drink = async () => { holdCup(); return drink(); }; }
+  // Midi et demi : une petite table devant lui, l'assiette dessus, la fourchette dans la main.
+  M.eat = async () => {
+    const t = attach(b.root, table()); t.position.set(0.35, 0, 1.75);
+    const fork = t.userData.fork; fork.position.y = 0.05; const fh = grip(armR, 1, fork, { up: 1.35, out: 0.15 }); temp.push(() => fh.removeFromArm());
+    t.scale.setScalar(0.01); await done(createTimeline().add(t.scale, { x: 1, y: 1, z: 1, duration: 500, ease: 'outBack(1.6)' }));
+    tint('or'); screen = (d, tt) => 0.35 * Math.max(0, Math.sin(tt * 3 + d.r * 0.6));
+    for (let i = 0; i < 3; i++) {
+      emit('miam');
+      await done(createTimeline().add(armR.rotation, { x: -1.4, z: 0.45, duration: 600 }));
+      b.setEyes('happy'); await done(createTimeline().add(head.rotation, { z: [0, 0.08, -0.08, 0], duration: 700 }));
+      await done(createTimeline().add(armR.rotation, { x: -0.4, z: 0.4, duration: 500 })); b.setEyes('round');
+      await wait(500);
+    }
+    screen = null; b.setEyes('heart'); FX.heart(); await M.bounce(); await wait(700); FX.clear();
+    await done(createTimeline().add(t.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 350, ease: 'inBack(1.6)' }));
+  };
+  // Musique au casque : il hoche la tête, l'écran devient un égaliseur et des notes en volume s'envolent.
+  M.music = async (ms = 6000) => {
+    b.setProp('casque', true); b.setEyes('closed'); tint('rose');
+    screen = (d, t) => { const col = Math.abs(Math.sin(t * 5 + d.c * 1.7)) * 9 + 4; return 16 - d.r < col ? 0.55 : 0; };
+    let next = 0;
+    ticks.add((t) => {
+      extra.hx = Math.max(0, Math.sin(t * 7)) * 0.12; bodyPivot.rotation.z = Math.sin(t * 3.5) * 0.06;
+      armL.rotation.z = armL.userData.rest - Math.max(0, Math.sin(t * 3.5)) * 0.4; armR.rotation.z = armR.userData.rest + Math.max(0, -Math.sin(t * 3.5)) * 0.4;
+      if (t > next) { next = t + 0.9; E.note(); }
+    });
+    await wait(ms);
+  };
 
   const IDLE = { 'idle-wave': 'wave', 'idle-jump': 'jump', 'idle-spin': 'spin', 'idle-look': 'look', 'idle-wiggle': 'wiggle' };
   const MOOD_MOVE = { accueil: 'wave', succes: 'jump', erreur: 'shake', notification: 'bounce', 'brief-oral': 'wave' };
@@ -416,13 +554,16 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   animate(bodyPivot.position, { y: 0, duration: 900, ease: 'outBounce', delay: 120 });
 
   /* ---------- La boucle de rendu ---------- */
-  const t0 = performance.now(); let last = 0; let raf = 0;
+  const t0 = performance.now(); let last = 0; let raf = 0; let prev = 0;
   const loop = () => {
     raf = requestAnimationFrame(loop);
     if (document.hidden) return;
     const t = (performance.now() - t0) / 1000;
+    const dt = Math.min(0.05, Math.max(0, t - prev)); prev = t;
     // Brio sur le bureau (calm) : au repos, 24 images par seconde suffisent et laissent la machine aux logiciels de création.
-    if (calm && !busy && !fxCount && performance.now() - moved > 1600 && t - last < 1 / 24) return;
+    if (calm && !busy && !fxCount && !E.busy && performance.now() - moved > 1600 && t - last < 1 / 24) return;
+    ticks.forEach((f) => f(t, dt)); E.tick(t, dt);
+    if (screen) for (const d of D) if (d.inside) { const v = screen(d, t); d.v += (v - d.v) * 0.25; }
     dots.update();
     last = t;
     // Il suit la souris seulement pendant qu'elle bouge, puis regarde de nouveau devant lui.
@@ -437,7 +578,6 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
       armL.rotation.z = armL.userData.rest - Math.sin(t * 1.8) * 0.05; armR.rotation.z = armR.userData.rest + Math.sin(t * 1.8) * 0.05;
       if (!asleep) head.rotation.z = Math.sin(t * 1.1) * 0.035;
     }
-    if (props.jet.visible) props.jet.children.forEach((c, i) => { c.scale.y = 0.75 + Math.random() * 0.5; c.scale.x = c.scale.z = 0.9 + (i % 2) * 0.1 + Math.random() * 0.15; });
     if (outfits.drapeau.visible) { const f = outfits.drapeau.userData.flag; f.rotation.y = Math.sin(t * 4) * 0.25; }
     renderer.render(scene, camera);
   };
@@ -460,7 +600,9 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
       b.setOutfit(o);
       const g = outfits[o]; if (g) { g.scale.setScalar(0.01); animate(g.scale, { x: 1, y: 1, z: 1, duration: 700, ease: 'outElastic(1, .55)' }); }
     },
-    play(name, arg) { const k = IDLE[name] || name; if (M[k] && !asleep) { emit(k); run(() => M[k](arg)); } },
+    play(name, arg) { const k = IDLE[name] || name; if (M[k] && !asleep) { emit(k); gname = k; run(() => M[k](arg)).then(() => { if (!busy) gname = ''; }); } },
+    /** Le geste en cours (pour ses manies : le geste sur lequel on clique le plus). */
+    get gesture() { return busy ? gname : ''; },
     /** Un geste qui dure tant qu'on ne le relâche pas (search, wriggle). */
     hold(name) { if (held === name || !M[name]) return; held = name; if (asleep) { asleep = false; b.setEyes('round'); } emit(name); run(() => M[name]()); },
     release(name) { if (!name || held === name) held = null; },

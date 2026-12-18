@@ -143,6 +143,13 @@ function menu() {
     { label: 'Pong contre Brio', click: () => ouvrirFactorama('#ouvrir=pong') },
     { label: 'Un petit numéro, Brio !', click: () => brio?.webContents.send('brio:action', 'numero') },
     { label: 'Fais un tour de l’écran', click: () => brio?.webContents.send('brio:action', 'vol') },
+    { label: 'Va te promener', click: () => brio?.webContents.send('brio:action', 'promenade') },
+    { label: 'Nos souvenirs', click: () => brio?.webContents.send('brio:action', 'souvenirs') },
+    { type: 'separator' },
+    // v2.5 : sa voix (séparée des sons des notifications), son niveau d'animation, « ne pas déranger ».
+    { label: 'Voix de Brio', type: 'checkbox', checked: etat.voice !== false, click: () => brio?.webContents.send('brio:action', 'voix') },
+    { label: 'Ne pas déranger quand je travaille', type: 'checkbox', checked: etat.dnd !== false, click: () => brio?.webContents.send('brio:action', 'dnd') },
+    { label: 'Niveau d’animation', submenu: [['discret', 'Discret : seulement les notifications'], ['normal', 'Normal : un geste toutes les 10 min'], ['anime', 'Animé : un geste toutes les 3 min']].map(([k, l]) => ({ label: l, type: 'radio', checked: (etat.level || 'normal') === k, click: () => brio?.webContents.send('brio:action', `niveau:${k}`) })) },
     { type: 'separator' },
     { label: 'Ramener Brio en bas à gauche', click: () => { conf.pos = null; conf.layout = { h: 'gauche', v: 'bas' }; save(); const p = coinBasGauche(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); placer(p.x, p.y); brio?.webContents.send('brio:layout', conf.layout); } },
     { label: brio?.isVisible() ? 'Cacher Brio' : 'Montrer Brio', click: () => { if (brio?.isVisible()) brio.hide(); else brio?.showInactive(); } },
@@ -200,6 +207,9 @@ ipcMain.on('brio:ouvrir', (e, hash) => {
   const h = String(hash || '');
   ouvrirFactorama(/^#(notif|ouvrir)=[\w:-]+$/.test(h) ? h : '');
 });
+// Les réglages de Brio, envoyés par la page (pour cocher le menu).
+let etat = {};
+ipcMain.on('brio:etat', (e, v) => { if (deBrio(e) && v && typeof v === 'object') etat = { voice: v.voice !== false, dnd: v.dnd !== false, level: ['discret', 'normal', 'anime'].includes(v.level) ? v.level : 'normal' }; });
 ipcMain.on('brio:menu', (e) => { if (deBrio(e)) menu().popup({ window: brio }); });
 ipcMain.on('brio:reglages', (e) => { if (deBrio(e)) ouvrirReglages(); });
 ipcMain.on('brio:signal', (e) => {

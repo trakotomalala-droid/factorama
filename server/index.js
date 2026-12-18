@@ -211,11 +211,35 @@ route('GET', '/api/compagnon', (req, res, { user }) => {
     ...c, label: c.channel.startsWith('dm:') ? userName(c.channel.split(':').slice(1).find((x) => x !== user.id)) || 'Message privé' : `#${{ general: 'général', crea: 'studio-créa', commerciaux: 'commerciaux' }[c.channel] || c.channel}`,
   }));
   return {
-    me: { id: user.id, full_name: user.full_name, role: user.role, birth_date: user.birth_date || '', sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false, gags: prefs.brio_gags !== false },
+    me: {
+      id: user.id, full_name: user.full_name, role: user.role, birth_date: user.birth_date || '', sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false, gags: prefs.brio_gags !== false,
+      // v2.5 : la voix de Brio (séparée des sons de travail), son niveau d'animation, « ne pas déranger », son petit nom, son caractère, son accessoire.
+      voice: prefs.brio_voice !== false, level: prefs.brio_level || 'normal', dnd: prefs.brio_dnd !== false, nick: prefs.brio_name || '', char: prefs.brio_char || 'joueur', acc: prefs.brio_acc || '', mem: prefs.brio_mem || {},
+    },
     notifications, chats: chatList,
     total: notifications.length + chatList.reduce((a, c) => a + c.count, 0),
     hours: workHours(),
   };
+});
+
+/** v2.5 : « Un Brio à toi ». Le nombre de briefs livrés (accessoires à gagner) et le carnet de souvenirs, calculés depuis la base. */
+route('GET', '/api/brio', (req, res, { user }) => {
+  const prefs = safeJson(user.prefs, {}); const mem = prefs.brio_mem || {};
+  const mine = `SELECT DISTINCT b.id, b.project_name, b.created_at, b.delivered_at FROM briefs b LEFT JOIN brief_assignees a ON a.brief_id = b.id
+    WHERE b.status != 'brouillon' AND (a.user_id = ? OR b.created_by = ?)`;
+  const briefs = all(`${mine} ORDER BY b.created_at`, user.id, user.id);
+  const delivered = briefs.filter((b) => b.delivered_at).sort((a, b) => (a.delivered_at < b.delivered_at ? -1 : 1));
+  const souvenirs = [];
+  const add = (at, icon, title, text) => { if (at) souvenirs.push({ at, icon, title, text }); };
+  add(user.created_at, 'spark', 'Notre rencontre', 'Le jour où ton compte FACTORAMA a été créé. Depuis, je ne te lâche plus.');
+  if (briefs[0]) add(briefs[0].created_at, 'file', 'Ton premier brief', `« ${briefs[0].project_name} »`);
+  if (delivered[0]) add(delivered[0].delivered_at, 'check', 'Ton premier brief livré', `« ${delivered[0].project_name} »`);
+  for (const n of [10, 25, 50, 100, 150, 200, 300, 500]) if (delivered[n - 1]) add(delivered[n - 1].delivered_at, 'star', `${n}e brief livré`, `« ${delivered[n - 1].project_name} »${n % 25 === 0 ? ' : un nouvel accessoire pour moi !' : ''}`);
+  if (user.birth_date) { const y = new Date().getFullYear(); const d = `${y}-${user.birth_date.slice(-5)}`; if (d <= new Date().toISOString().slice(0, 10)) add(`${d}T08:00:00.000Z`, 'gift', 'Ton anniversaire', 'Je t’ai mis mon chapeau de fête !'); }
+  if (mem.chessFirst) add(mem.chessFirst, 'star', 'Ta première victoire aux échecs', `${mem.chess || 1} mat${(mem.chess || 1) > 1 ? 's' : ''} en un coup trouvé${(mem.chess || 1) > 1 ? 's' : ''} depuis.`);
+  if (mem.pongFirst) add(mem.pongFirst, 'play', 'Ta première victoire au Pong', `${mem.pong || 1} partie${(mem.pong || 1) > 1 ? 's' : ''} gagnée${(mem.pong || 1) > 1 ? 's' : ''} contre moi depuis.`);
+  souvenirs.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { delivered: delivered.length, briefs: briefs.length, souvenirs };
 });
 
 /* --- Profil et espace personnel --- */

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('brioBureau', {
   menu: () => ipcRenderer.send('brio:menu'),
   reglages: () => ipcRenderer.send('brio:reglages'),
   signal: (n) => ipcRenderer.send('brio:signal', Number(n) || 0),
+  etat: (v) => ipcRenderer.send('brio:etat', { voice: !!v?.voice, dnd: !!v?.dnd, level: String(v?.level || 'normal') }),
   voler: (ms) => ipcRenderer.invoke('brio:voler', Number(ms) || 3600),
   onLayout: ecoute('brio:layout'),
   onInactif: ecoute('brio:inactif'),

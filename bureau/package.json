@@ -1,7 +1,7 @@
 {
   "name": "brio-bureau",
   "productName": "Brio",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Brio sur le bureau : la mascotte de FACTORAMA reste en bas à gauche de l'écran et annonce les briefs et les notifications.",
   "license": "MIT",
   "private": true,

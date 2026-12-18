@@ -2,6 +2,7 @@
 // Il se joue dans l'écran en losange du visage de Brio : le terrain carré est tourné de 45°,
 // votre raquette (rouge) est toujours sur le bord en bas à gauche, celle d'en face en haut à droite.
 import { useEffect, useRef, useState } from 'react';
+import { noteWin } from '../lib/brioPerso.js';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { ding } from '../lib/browser.js';
@@ -140,6 +141,8 @@ function Game({ mode, gameId, opponent, onClose }) {
               const iWin = st.sl > st.sr;
               setMsg(iWin ? (mode === 'solo' ? 'Vous avez battu Brio ! 🏆' : 'Vous avez gagné ! 🏆') : (mode === 'solo' ? 'Brio gagne… il va être insupportable. 🤖' : `${first(opponent?.full_name)} gagne cette fois.`));
               snd = iWin ? 'win' : 'lose';
+              // v2.5 : une victoire contre Brio entre dans son carnet de souvenirs.
+              if (iWin && mode === 'solo') api.updateMe({ prefs: { brio_mem: noteWin(prefs.brio_mem || {}, 'pong') } }).catch(() => {});
             }
           }
         }

@@ -29,7 +29,7 @@ import Pilotage from './views/Pilotage.jsx';
 import AllBriefs from './views/AllBriefs.jsx';
 import MonthlyReport from './views/MonthlyReport.jsx';
 import { BrioStill, setBrio3D } from './components/Brio3D.jsx';
-import { setBrioSound } from './lib/brioSound.js';
+import { setBrioVoice } from './lib/brioSound.js';
 import Studio from './views/Studio.jsx';
 import Accounts from './views/Accounts.jsx';
 
@@ -128,7 +128,7 @@ export default function App() {
     r.dataset.logo = prefs.logo === 'blanc' ? 'blanc' : 'rouge';
   }, [prefs.accent, prefs.logo]);
   useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
-  useEffect(() => { setBrioSound(prefs.sounds !== false); }, [prefs.sounds]);
+  useEffect(() => { setBrioVoice(prefs.sounds !== false, prefs.brio_voice !== false); }, [prefs.sounds, prefs.brio_voice]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);

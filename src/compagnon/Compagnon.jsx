@@ -8,13 +8,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { animate } from 'animejs';
 import { api } from '../lib/api.js';
-import { setBrioSound, signature } from '../lib/brioSound.js';
+import { setBrioVoice } from '../lib/brioSound.js';
+import { ding } from '../lib/browser.js';
+import { CHARS, brioConf, coffeeTime, dayMood, mayTalk, nextGap, nickOf, noteBreak, noteTic, noteWin, outfitFor, pickIdle, setSystemIdle, spendTalk, working } from '../lib/brioPerso.js';
+import BrioSouvenirs from '../components/BrioSouvenirs.jsx';
 import { Icon } from '../components/ui.jsx';
 import { ICON } from '../components/Notifications.jsx';
 import { BrioLive3D, setBrio3D, useBrio3D } from '../components/Brio3D.jsx';
 import BrioOverlay, { gagMs, gagText, makeBag } from '../components/BrioGags.jsx';
 import BrioChess, { randomPuzzle } from '../components/BrioChess.jsx';
-import { brioOutfit } from '../components/BrioLife.jsx';
 
 /** Le pont vers l'application de bureau (preload de bureau/). Absent dans un navigateur. */
 const bureau = typeof window !== 'undefined' ? window.brioBureau : null;
@@ -29,7 +31,6 @@ const REACT = {
 /** Ces notifications restent affichées jusqu'à ce qu'on les lise : on ne doit pas les rater. */
 const STICKY = new Set(['new_brief', 'dispatch', 'oral', 'retouche', 'modif', 'pong']);
 const HOT = new Set(['new_brief', 'dispatch', 'oral']);
-const IDLE = ['wave', 'look', 'wiggle', 'jump', 'look', 'spin'];
 const LACHE = ['Hé ! Lâche-moi !', 'Wouaaah, doucement !', 'Je vais avoir le mal de mer…', 'Pose-moi, pose-moi !', 'Wiiiii !', 'Attention, je suis fragile !'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const first = (n) => (n || '').split(' ')[0];
@@ -60,7 +61,7 @@ export default function Compagnon() {
   const [state, setState] = useState('loading'); // loading | login | offline | ok
   const [data, setData] = useState({ me: null, notifications: [], chats: [], total: 0, hours: null });
   const [toasts, setToasts] = useState([]); // ce qui vient d'arriver
-  const [panel, setPanel] = useState(false); // la liste complète (clic sur Brio)
+  const [panel, setPanel] = useState(false); // true : la liste complète (clic sur Brio) · 'souvenirs' : son carnet
   const [say, setSay] = useState(null); // ce que dit Brio (bulle rouge)
   const [chess, setChess] = useState(null); // null | { ask } | { puzzle }
   const [mood, setMood] = useState('accueil');
@@ -79,6 +80,11 @@ export default function Compagnon() {
   const meRef = useRef(null);
   const bag = useRef(makeBag());
   const badge = useRef(null);
+  const confRef = useRef(brioConf({}, false));
+  const [delivered, setDelivered] = useState(0);
+  const saveMem = useCallback((mem) => { confRef.current = { ...confRef.current, mem }; api.updateMe({ prefs: { brio_mem: mem } }).catch(() => {}); }, []);
+  /** Il parle de lui-même seulement dans le budget du jour (Normal : 3 fois). Renvoie true s'il peut parler. */
+  const talk = useCallback(() => { const id = meRef.current?.id; if (!mayTalk(id, confRef.current)) return false; spendTalk(id); ding('brio'); return true; }, []);
 
   const news = newsOf(data);
   const count = data.total;
@@ -92,9 +98,10 @@ export default function Compagnon() {
   const gesture = useCallback((g, arg) => { if (ctl.current) ctl.current.play(g, arg); else setPulse((p) => p + 1); }, []);
   const playGag = useCallback((g, ms) => {
     clearTimeout(gagTimer.current); setGag(g); gesture(g);
-    const line = gagText(g); if (line) speak(line, ms || gagMs(g));
+    // v2.5 : il ne commente ses numéros qu'au niveau Animé, et dans son budget de paroles.
+    const line = gagText(g); if (line && confRef.current.level === 'anime' && talk()) speak(line, ms || gagMs(g));
     gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g));
-  }, [gesture, speak]);
+  }, [gesture, speak, talk]);
   /** Brio s'envole et fait un tour de l'écran (l'application déplace la fenêtre), puis revient à sa place. */
   const fly = useCallback(async () => {
     if (!bureau?.voler || !ctl.current) { gesture('jump'); return; }
@@ -106,9 +113,17 @@ export default function Compagnon() {
   const load = useCallback(async () => {
     try {
       const r = await api.compagnon();
-      meRef.current = r.me; setBrio3D(r.me.brio3d !== false); setBrioSound(r.me.sounds);
+      meRef.current = r.me; setBrio3D(r.me.brio3d !== false); setBrioVoice(r.me.sounds, r.me.voice);
+      confRef.current = brioConf(r.me, false);
+      bureau?.etat?.({ voice: r.me.voice, level: confRef.current.level, dnd: confRef.current.dnd, sounds: r.me.sounds });
       setData(r);
-      if (stateRef.current !== 'ok') { gesture('wave'); speak(`Bonjour ${first(r.me.full_name)} ! Je reste là, dans mon coin. Je te préviens dès qu’il se passe quelque chose.`, 7000); }
+      if (stateRef.current !== 'ok') {
+        gesture('wave');
+        // Bonjour une fois par jour, avec son petit nom et son caractère (une des 3 paroles du jour).
+        const key = `fz_brio_bureau_bonjour_${r.me.id}_${new Date().toISOString().slice(0, 10)}`;
+        let said = false; try { said = !!localStorage.getItem(key); } catch { /* rien */ }
+        if (!said) { try { localStorage.setItem(key, '1'); } catch { /* rien */ } const c = confRef.current; const dm = dayMood(); if (talk()) { speak(`${CHARS[c.char].hello(nickOf(c, r.me.full_name))}${dm ? ` ${dm.line}` : ''}`, 7000); if (dm) setTimeout(() => gesture(dm.gesture), 2200); } }
+      }
       stateRef.current = 'ok'; setState('ok');
       const list = newsOf(r); const keys = new Set(list.map((x) => x.key)); const ids = new Set(list.map((x) => x.id));
       if (seen.current) {
@@ -118,7 +133,7 @@ export default function Compagnon() {
           const top = fresh[0];
           setAway(false); setSay(null); setPanel(false); setChess(null);
           if (top.urgent) gesture('panic'); else if (REACT[top.kind] === 'fly') fly(); else gesture(REACT[top.kind] || 'bounce');
-          if (r.me.sounds && !top.urgent) signature();
+          if (r.me.sounds) ding(top.urgent ? 'urgent' : 'soft'); // les sons de travail : jamais coupés par l'interrupteur de voix
           bureau?.signal?.(fresh.length);
           if (badge.current) animate(badge.current, { scale: [1.8, 1], rotate: [-20, 0], duration: 700, ease: 'outElastic(1, .4)' });
         }
@@ -131,7 +146,14 @@ export default function Compagnon() {
       if (e.status === 401) { setState('login'); seen.current = null; setData((d) => ({ ...d, notifications: [], chats: [], total: 0 })); setToasts([]); }
       else setState('offline');
     }
-  }, [gesture, speak, fly]);
+  }, [gesture, speak, fly, talk]);
+
+  // Les briefs livrés (accessoires gagnés), relus toutes les 15 minutes.
+  useEffect(() => {
+    if (state !== 'ok') return undefined;
+    const f = () => api.brio().then((r) => setDelivered(r.delivered)).catch(() => {}); f();
+    const t = setInterval(f, 15 * 60e3); return () => clearInterval(t);
+  }, [state]);
 
   useEffect(() => {
     load();
@@ -174,32 +196,34 @@ export default function Compagnon() {
   useEffect(() => {
     if (!urgent || state !== 'ok') return undefined;
     const go = () => { setAway(false); gesture('panic'); speak(`🚨 Brief URGENT : « ${urgent.notif?.project_name || urgent.title} » ! Clique ici pour l’ouvrir.`, 9000, { open: urgent.open, id: urgent.id }); };
-    const t0 = setTimeout(go, 800); const iv = setInterval(go, 40000);
+    const t0 = setTimeout(go, 800); const iv = setInterval(go, 60000);
     return () => { clearTimeout(t0); clearInterval(iv); };
   }, [urgent?.id, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Sa vie : tenues, numéros, repas, nuit, sieste ---------- */
   const [outfit, setOutfit] = useState('');
-  useEffect(() => { const f = () => setOutfit(brioOutfit(meRef.current)); f(); const t = setInterval(f, 10 * 60e3); return () => clearInterval(t); }, [data.me?.id]);
+  useEffect(() => { const f = () => setOutfit(outfitFor(meRef.current, confRef.current, delivered)); f(); const t = setInterval(f, 10 * 60e3); return () => clearInterval(t); }, [data.me?.id, data.me?.acc, delivered]);
 
   useEffect(() => {
     const check = () => { const d = new Date(); const h = d.getHours() + d.getMinutes() / 60; setNight(h >= 19.5 || h < 7); };
     check();
     const i = setInterval(check, 60000);
+    // v2.5 : un petit geste seulement de temps en temps, selon son niveau, et jamais pendant qu'on tape ou dessine.
     let t;
-    const tick = () => {
-      const busy = document.querySelector('.cp-bubble') || !ctl.current || stateRef.current !== 'ok';
-      const gags = meRef.current?.gags !== false;
-      if (!busy) {
-        const r = Math.random();
-        if (gags && r < 0.08) fly();
-        else if (gags && r < 0.12) { setChess({ ask: true }); gesture('think'); }
-        else if (gags && r < 0.6) playGag(bag.current());
-        else gesture(pick(IDLE));
-      }
-      t = setTimeout(tick, 22000 + Math.random() * 26000);
-    };
-    t = setTimeout(tick, 15000);
+    const schedule = (ms) => { clearTimeout(t); t = setTimeout(tick, ms); };
+    function tick() {
+      const c = confRef.current; const gap = nextGap(c);
+      if (gap == null) { schedule(60e3); return; } // Discret : il respire, c'est tout
+      const busy = document.querySelector('.cp-bubble') || !ctl.current || ctl.current.busy || stateRef.current !== 'ok';
+      if (busy || working(c)) { schedule(30e3); return; } // il attend une pause (30 s sans clavier ni souris)
+      const g = pickIdle(c);
+      if (g === 'fly') fly();
+      else if (g === 'chess') { setChess({ ask: true }); gesture('think'); }
+      else if (!c.gags && !['walk', 'look', 'wave', 'stretch'].includes(g)) gesture('look');
+      else playGag(g);
+      schedule(gap);
+    }
+    schedule(Math.min(60e3, nextGap(confRef.current) ?? 60e3));
     return () => { clearInterval(i); clearTimeout(t); };
   }, [fly, gesture, playGag]);
 
@@ -212,22 +236,30 @@ export default function Compagnon() {
       let d = {}; try { d = JSON.parse(localStorage.getItem(key) || '{}'); } catch { /* rien */ }
       const mark = (k) => { try { localStorage.setItem(key, JSON.stringify({ ...d, [k]: 1 })); } catch { /* rien */ } };
       const t = hm(); const fr = (x) => x.replace(':', ' h ');
-      if (!d.lunch && t >= H.lunch && t < H.back) { mark('lunch'); setAway(false); setGag('eat'); gesture('eat'); speak(pick([`Il est ${fr(H.lunch)} ! Va manger, bon appétit 🍽️`, 'À table ! Lâche la souris, ton assiette t’attend. Bon appétit !', 'Pause déjeuner ! Mange bien, et pas devant l’écran. Bon appétit !']), 10000); setTimeout(() => setGag(''), 6000); }
-      else if (!d.back && t >= H.back && t < H.end) { mark('back'); gesture('stretch'); speak(pick(['Rebonjour ! Bien mangé ? On attaque l’après-midi ?', 'Ventre plein, idées fraîches : à toi de jouer !']), 7000); }
-      else if (!d.end && t >= H.end && t < '23:00') { mark('end'); gesture('yawn'); speak(`${fr(H.end)} : c’est l’heure ! Pense à « Fin de journée » dans FACTORAMA.`, 9000); }
+      const c = confRef.current; const n = nickOf(c, meRef.current?.full_name);
+      const cafe = coffeeTime(c.mem);
+      if (!d.lunch && t >= H.lunch && t < H.back) { mark('lunch'); setAway(false); gesture('eat'); if (talk()) speak(CHARS[c.char].lunch(n), 10000); }
+      else if (!d.back && t >= H.back && t < H.end) { mark('back'); if (c.level !== 'discret') gesture('stretch'); }
+      else if (!d.end && t >= H.end && t < '23:00') { mark('end'); gesture('yawn'); if (talk()) speak(CHARS[c.char].end(n), 9000); }
+      // Ses manies : il prend son café à la même heure que toi.
+      else if (cafe && !d.cafe && t >= cafe && t < `${cafe.slice(0, 3)}59` && c.level !== 'discret' && !working(c)) { mark('cafe'); gesture('coffee'); }
     };
     const first0 = setTimeout(tick, 5000); const iv = setInterval(tick, 60000);
     return () => { clearTimeout(first0); clearInterval(iv); };
-  }, [state, data.hours, gesture, speak]);
+  }, [state, data.hours, gesture, speak, talk]);
 
   // Personne devant l'ordinateur depuis 3 minutes : il somnole (la tête tombe…), puis s'endort.
   useEffect(() => {
     if (!bureau?.onInactif) return undefined;
     return bureau.onInactif((s) => {
+      setSystemIdle(s);
+      // Une pause du matin (4 min sans clavier ni souris entre 9 h et 11 h 30) : c'est peut-être l'heure de ton café.
+      const h = new Date().getHours() + new Date().getMinutes() / 60;
+      if (s >= 240 && h >= 9 && h < 11.5) { const m = noteBreak(confRef.current.mem, new Date(Date.now() - s * 1000)); if (m) saveMem(m); }
       if (s >= 180) setAway((a) => { if (!a && ctl.current) ctl.current.play('doze'); return true; });
       else setAway((a) => { if (a) { setTimeout(() => { gesture('surprise'); speak(pick(['Hein ? Quoi ? Je ne dormais pas !', 'Ah, te revoilà ! Je surveillais, promis.', 'Oh ! Bon retour !']), 4500); }, 300); } return false; });
     });
-  }, [gesture, speak]);
+  }, [gesture, speak, saveMem]);
 
   // Une recherche tapée dans FACTORAMA : il lévite avec sa loupe.
   useEffect(() => {
@@ -241,7 +273,16 @@ export default function Compagnon() {
     if (a === 'echecs') { setPanel(false); setChess({ puzzle: randomPuzzle() }); gesture('think'); }
     else if (a === 'numero') playGag(bag.current());
     else if (a === 'vol') fly();
-  }) : undefined), [gesture, playGag, fly]);
+    else if (a === 'promenade') gesture('walk');
+    else if (a === 'souvenirs') { setChess(null); setPanel('souvenirs'); }
+    else if (a === 'voix' || a.startsWith?.('niveau:') || a === 'dnd') {
+      const c = confRef.current;
+      const p = a === 'voix' ? { brio_voice: !c.voice } : a === 'dnd' ? { brio_dnd: !c.dnd } : { brio_level: a.slice(7) };
+      api.updateMe({ prefs: p }).then(load).catch(() => {});
+      if (a === 'voix') speak(c.voice ? 'D’accord, je me tais. Tu entendras quand même les notifications.' : 'Me revoilà !', 3500);
+      if (a.startsWith?.('niveau:')) speak({ discret: 'Mode discret : je ne bouge plus que pour les notifications.', normal: 'Mode normal : un petit geste de temps en temps.', anime: 'Mode animé : c’est parti !' }[a.slice(7)] || '', 3500);
+    }
+  }) : undefined), [gesture, playGag, fly, load, speak]);
   // Pour les essais (et la démo) : la télécommande de Brio.
   useEffect(() => { window.__brio = { gesture, playGag, speak, fly, chess: () => setChess({ puzzle: randomPuzzle() }), layout: setLayout, ctl }; }, [gesture, playGag, speak, fly]);
 
@@ -260,6 +301,7 @@ export default function Compagnon() {
     if (state === 'login') { openApp(''); return; }
     if (state === 'offline') { load(); return; }
     setAway(false); setSay(null); setChess(null);
+    const g = ctl.current?.gesture; if (g && !['wave', 'bounce', 'surprise', 'point', 'message', 'wriggle'].includes(g)) saveMem(noteTic(confRef.current.mem, g));
     setPanel((p) => !p);
     ctl.current?.poke?.();
   };
@@ -308,7 +350,16 @@ export default function Compagnon() {
   return (
     <div className={`cp-root h-${layout.h} v-${layout.v}`}>
       <div className="cp-bubbles">
-        {panel && (
+        {panel === 'souvenirs' && (
+          <div className="cp-bubble cp-panel" data-hit role="dialog" aria-label="Nos souvenirs">
+            <div className="cp-head">
+              <b>Nos souvenirs</b>
+              <button type="button" className="cp-x" aria-label="Fermer" onClick={() => setPanel(false)}><Icon name="x" size={13} /></button>
+            </div>
+            <BrioSouvenirs compact />
+          </div>
+        )}
+        {panel === true && (
           <div className="cp-bubble cp-panel" data-hit role="dialog" aria-label="Mes nouveautés">
             <div className="cp-head">
               <b>{count ? `${count} nouveauté${count > 1 ? 's' : ''}` : 'Rien de neuf pour l’instant'}</b>
@@ -341,7 +392,7 @@ export default function Compagnon() {
                 <button type="button" className="cp-btn" onClick={() => { setChess(null); speak('Une autre fois alors !', 2500); }}>Pas maintenant</button>
               </span>
             </>) : (
-              <BrioChess puzzle={chess.puzzle} onWin={() => gesture('party')} onMiss={() => gesture('shake')} onClose={() => setChess(null)} />
+              <BrioChess puzzle={chess.puzzle} onWin={() => { gesture('party'); saveMem(noteWin(confRef.current.mem, 'chess')); }} onMiss={() => gesture('shake')} onClose={() => setChess(null)} />
             )}
           </div>
         )}
@@ -367,8 +418,8 @@ export default function Compagnon() {
         {on3d
           ? <BrioLive3D className="cp-live" mood={shownMood} pulse={pulse} outfit={outfit} asleep={asleep} ctlRef={ctl} calm onFail={() => setFail3d(true)} />
           : <img key={`${shownMood}-${pulse}`} className="cp-still" src={`./brio/brio-${shownMood}.svg`} alt="" />}
-        <span className={`cp-body mascot-btn b3d ${gag ? `gag gag-${gag}` : ''}`}><span className="brio-body"><BrioOverlay gag={asleep ? '' : gag} outfit={outfit} /></span></span>
-        {asleep && <span className="cp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
+        {!on3d && <span className={`cp-body mascot-btn ${gag ? `gag gag-${gag}` : ''}`}><span className="brio-body"><BrioOverlay gag={asleep ? '' : gag} outfit={outfit} /></span></span>}
+        {asleep && !on3d && <span className="cp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
         <div
           className="cp-hit" data-hit role="button" tabIndex={0}
           aria-label={count ? `Brio : ${count} nouveauté(s)` : 'Brio'}

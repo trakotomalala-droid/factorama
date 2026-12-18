@@ -40,6 +40,7 @@ export const api = {
   logout: () => post('/api/logout'),
   bootstrap: () => get('/api/bootstrap'),
   compagnon: () => get('/api/compagnon'),
+  brio: () => get('/api/brio'),
 
   updateMe: (b) => patch('/api/me', b),
   setPresence: (presence, note = '') => post('/api/me/presence', { presence, note }),
