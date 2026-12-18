@@ -26,6 +26,11 @@ AU QUOTIDIEN
 - Glisser Brio : le déplacer où vous voulez (il s'en souvient).
 - Clic droit sur Brio : le menu (ramener en bas à gauche, cacher Brio,
   lancement au démarrage, adresse du serveur, quitter).
+- Dans ce menu (v1.2) : « Voix de Brio » (coupe sa voix, pas les sons des
+  notifications), « Ne pas déranger quand je travaille », « Niveau
+  d'animation » (Discret, Normal, Animé), « Nos souvenirs », « Va te promener ».
+- Son petit nom pour vous, son caractère et son accessoire se choisissent
+  dans FACTORAMA, « Mon espace ».
 - Brio se lance tout seul à chaque démarrage de l'ordinateur.
 - Le soir, il s'endort. Il se réveille dès qu'une notification arrive.
 
