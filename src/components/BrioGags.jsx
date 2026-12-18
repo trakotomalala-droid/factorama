@@ -19,8 +19,23 @@ export const GAGS = [
   ['read', 'Je lis les nouvelles du studio.', 4800],
   ['music', 'Un peu de musique pour la concentration.', 4800],
   ['peek', 'Coucou ! Je surveille les deadlines.', 3800],
+  ['laser', 'Pew pew ! Je me détends un peu.', 5200],
+  ['doze', 'Je ne dors pas… je réfléchis les yeux fermés.', 11000],
+  ['talk', '', 4600],
+  ['sneeze', 'Atchoum ! Il y a de la poussière dans mes pixels.', 3600],
+  ['stretch', 'Petit étirement, ça fait du bien.', 4300],
 ];
-export const gagText = (g) => GAGS.find((x) => x[0] === g)?.[1] || '';
+/** Ce que Brio raconte quand il fait des têtes (numéro « talk »). */
+export const TALK = [
+  'Bi-do-bi-do ! Banana ? Pardon, je parlais robot.',
+  'Tu as vu ma tête de pirate ? Non ? Regarde bien.',
+  'J’ai un œil sur tes deadlines. Littéralement.',
+  'Bla bla bli… un brief, deux briefs, trois briefs…',
+  'Je fais des têtes bizarres pour détendre l’atmosphère. Ça marche ?',
+  'Psst… tu savais que je suis en 3D ? Je me la pète un peu.',
+  'Bello ! Poopaye ! Hum, je regarde trop de films.',
+];
+export const gagText = (g) => (g === 'talk' ? TALK[Math.floor(Math.random() * TALK.length)] : GAGS.find((x) => x[0] === g)?.[1] || '');
 export const gagMs = (g) => GAGS.find((x) => x[0] === g)?.[2] || 4000;
 
 /** Un sac mélangé : on pioche jusqu'à épuisement, puis on remélange (le dernier ne revient pas en premier). */
@@ -67,7 +82,14 @@ function GagProps({ gag }) {
     case 'juggle':
       return (<span className="gp gp-juggle"><i /><i /><i /></span>);
     case 'yawn':
+    case 'doze':
       return (<span className="gp gp-zz">Z</span>);
+    case 'sneeze':
+      return (<span className="gp gp-sneeze"><i /><i /><i /><i /><i /></span>);
+    case 'laser':
+      return (<><span className="gp gp-boom b1">✸</span><span className="gp gp-boom b2">✸</span></>);
+    case 'eat':
+      return (<svg className="gp gp-plate" viewBox="0 0 60 30" aria-hidden="true"><ellipse cx="30" cy="20" rx="28" ry="8" fill="#fff" stroke="#ddd" /><ellipse cx="30" cy="18" rx="16" ry="5" fill="#F2B544" /><circle cx="24" cy="16" r="3" fill="#E9473F" /><circle cx="35" cy="17" r="2.5" fill="#5DBB63" /></svg>);
     case 'coffee':
       return (<svg className="gp gp-cup" viewBox="0 0 30 34" aria-hidden="true"><path className="steam" d="M10 10c-2-3 2-4 0-8M16 10c-2-3 2-4 0-8" fill="none" stroke="#ccc" strokeWidth="1.6" strokeLinecap="round" /><path d="M4 13h18v10a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8z" fill="#E9473F" /><path d="M22 16h2a4 4 0 0 1 0 8h-2" fill="none" stroke="#E9473F" strokeWidth="2.4" /></svg>);
     case 'read':

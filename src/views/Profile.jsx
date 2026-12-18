@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NAV, useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { AVATAR_COLORS, MONTHS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { BadgeRow } from '../components/Social.jsx';
+import BrioSouvenirs from '../components/BrioSouvenirs.jsx';
+import { CHARS, LEVELS, TENUES, UNLOCKS } from '../lib/brioPerso.js';
 
 /** Les couleurs d'accent proposées (le rouge Facto d'abord). */
 const ACCENTS = [['#E9473F', 'Rouge Facto'], ['#FF7A1A', 'Orange'], ['#F5B700', 'Or'], ['#22C55E', 'Vert néon'], ['#14B8A6', 'Turquoise'], ['#3B82F6', 'Bleu électrique'], ['#8B5CF6', 'Violet'], ['#EC4899', 'Rose']];
@@ -23,6 +25,10 @@ export default function Profile() {
   const [note, setNote] = useState(me.presence_note || '');
   const [pw, setPw] = useState({ current: '', next: '', next2: '' });
   const setPref = (k, v) => run(() => api.updateMe({ prefs: { [k]: v } }));
+  const [nick, setNick] = useState(prefs.brio_name || '');
+  const [delivered, setDelivered] = useState(null);
+  const [mem, showMem] = useState(false);
+  useEffect(() => { api.brio().then((r) => setDelivered(r.delivered)).catch(() => setDelivered(0)); }, []);
 
   return (
     <div className="page">
@@ -95,8 +101,46 @@ export default function Profile() {
             {prefs.brio !== false && <Toggle label="Brio en 3D" hint="Brio en volume, qui vous suit des yeux. Coupez-le si l’ordinateur rame." checked={prefs.brio3d !== false} onChange={(v) => setPref('brio3d', v)} />}
             {prefs.brio !== false && <Toggle label="Les conseils de Brio" hint="Pause de midi, reprise à 13 h 30, boire de l’eau, se lever après 3 h, le froid du matin" checked={prefs.brio_tips !== false} onChange={(v) => setPref('brio_tips', v)} />}
             {prefs.brio !== false && <Toggle label="Les petits numéros de Brio" hint="Quand rien ne se passe, il boit, se recharge, part en vacances…" checked={prefs.brio_gags !== false} onChange={(v) => setPref('brio_gags', v)} />}
+            {prefs.brio !== false && (
+              <div className="brio-perso stack">
+                <h3>Mon Brio à moi</h3>
+                <Toggle label="Voix de Brio" hint="Ses petits « bloups » quand il dit bonjour. Les sons des notifications restent, même s’il se tait." checked={prefs.brio_voice !== false} onChange={(v) => setPref('brio_voice', v)} />
+                <Toggle label="Ne pas déranger quand je travaille" hint="Tant que vous tapez ou dessinez, Brio reste immobile et silencieux. Il attend une pause (30 secondes sans clavier ni souris)." checked={prefs.brio_dnd !== false} onChange={(v) => setPref('brio_dnd', v)} />
+                <Field label="Niveau d’animation">
+                  <div className="tabs" role="group" aria-label="Niveau d’animation">
+                    {Object.entries(LEVELS).map(([k, l]) => <button key={k} type="button" aria-pressed={(prefs.brio_level || 'normal') === k} onClick={() => setPref('brio_level', k)}>{l.label}</button>)}
+                  </div>
+                  <small className="faint">{LEVELS[prefs.brio_level || 'normal']?.hint}</small>
+                </Field>
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <Field label="Son petit nom pour vous" htmlFor="b-nick">
+                    <input id="b-nick" className="input" maxLength={16} value={nick} placeholder={me.full_name.split(' ')[0]} onChange={(e) => setNick(e.target.value)} onBlur={() => nick !== (prefs.brio_name || '') && setPref('brio_name', nick.trim())} />
+                  </Field>
+                  <Field label="Son caractère" htmlFor="b-char">
+                    <select id="b-char" className="input" value={prefs.brio_char || 'joueur'} onChange={(e) => setPref('brio_char', e.target.value)}>
+                      {Object.entries(CHARS).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Sa tenue" htmlFor="b-skin">
+                    <select id="b-skin" className="input" value={prefs.brio_skin || 'classique'} onChange={(e) => setPref('brio_skin', e.target.value)}>
+                      {TENUES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Son accessoire" htmlFor="b-acc">
+                    <select id="b-acc" className="input" value={prefs.brio_acc || ''} onChange={(e) => setPref('brio_acc', e.target.value)}>
+                      <option value="">Selon la saison et les fêtes</option>
+                      <option value="aucun">Aucun</option>
+                      {UNLOCKS.map(([n, id, l]) => <option key={id} value={id} disabled={delivered == null || delivered < n}>{l}{delivered != null && delivered < n ? ` (à ${n} briefs livrés)` : ''}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <small className="faint">« {CHARS[prefs.brio_char || 'joueur'].hello(nick.trim() || me.full_name.split(' ')[0])} » · Un accessoire gagné tous les 25 briefs livrés{delivered != null ? ` (vous en êtes à ${delivered})` : ''}.</small>
+                <Btn small kind="ghost" style={{ alignSelf: 'flex-start' }} onClick={() => showMem((x) => !x)}><Icon name="star" size={14} /> {mem ? 'Fermer nos souvenirs' : 'Nos souvenirs'}</Btn>
+                {mem && <BrioSouvenirs />}
+              </div>
+            )}
             <Toggle label="Cartes animées" hint="Reflets, halo et inclinaison des cartes projet au survol" checked={prefs.motion !== false} onChange={(v) => setPref('motion', v)} />
-            <Toggle label="Sons" hint="Notifications, messages envoyés, la voix de Brio, Pong" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
+            <Toggle label="Sons" hint="Notifications, messages envoyés, Pong (et la voix de Brio si elle est allumée)" checked={prefs.sounds !== false} onChange={(v) => setPref('sounds', v)} />
             <Toggle label="Confettis" hint="Pour fêter les envois et validations" checked={prefs.confetti !== false} onChange={(v) => setPref('confetti', v)} />
             <Toggle label="Affichage compact" hint="Plus d’informations à l’écran" checked={!!prefs.compact} onChange={(v) => setPref('compact', v)} />
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>

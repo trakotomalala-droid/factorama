@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Brio : réglages</title>
+<style>
+  body { margin: 0; font: 14px/1.5 -apple-system, 'Segoe UI', system-ui, sans-serif; color: #1C1A1D; background: #fff; }
+  main { padding: 26px 32px; display: flex; flex-direction: column; gap: 14px; }
+  .top { display: flex; align-items: center; gap: 16px; }
+  .top img { width: 84px; height: auto; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; color: #5d585f; }
+  label { font-weight: 600; font-size: 13px; }
+  input { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 11px 14px; border: 1px solid #DDD8DC; border-radius: 12px; outline: none; }
+  input:focus { border-color: #E9473F; box-shadow: 0 0 0 3px rgba(233,71,63,.18); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; font-weight: 500; border-radius: 999px; padding: 10px 20px; border: 1px solid #DDD8DC; background: #fff; cursor: pointer; }
+  button.dark { background: #1C1A1D; border-color: #1C1A1D; color: #fff; }
+  button.dark:hover { background: #E9473F; border-color: #E9473F; }
+  button:disabled { opacity: .5; cursor: default; }
+  #etat { min-height: 21px; font-size: 13px; }
+  .ok { color: #1f8a4c; } .ko { color: #c2322b; }
+  small { color: #8A858C; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <img src="brio.png" alt="">
+    <div><h1>Bonjour, je suis Brio !</h1><p>Je reste en bas à gauche de votre écran et je vous préviens dès qu’un brief ou un message arrive dans FACTORAMA.</p></div>
+  </div>
+  <label for="adresse">Adresse du serveur FACTORAMA du bureau</label>
+  <input id="adresse" spellcheck="false" autocomplete="off" placeholder="http://factorama:8080">
+  <small>C’est l’adresse que vous tapez dans votre navigateur pour ouvrir FACTORAMA. Demandez-la à Mika si besoin.</small>
+  <div id="etat"></div>
+  <div class="row">
+    <button id="essayer" type="button">Vérifier</button>
+    <button id="ok" type="button" class="dark">C’est parti</button>
+  </div>
+</main>
+<script src="reglages.js"></script>
+</body>
+</html>

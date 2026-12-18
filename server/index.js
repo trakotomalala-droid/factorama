@@ -191,6 +191,56 @@ route('POST', '/api/logout', (req, res) => {
 }, { public: true });
 
 route('GET', '/api/bootstrap', (req, res, { user }) => bootstrap(user));
+/** Brio sur le bureau (application compagnon) : les notifications et les messages non lus, comptés comme dans FACTORAMA. */
+route('GET', '/api/compagnon', (req, res, { user }) => {
+  const prefs = safeJson(user.prefs, {});
+  const notifications = all(`SELECT n.id, n.brief_id, n.kind, n.body, n.link, n.created_at, b.priority, b.project_name
+    FROM notifications n LEFT JOIN briefs b ON b.id = n.brief_id WHERE n.user_id = ? AND n.read = 0 ORDER BY n.created_at DESC LIMIT 80`, user.id)
+    .map((n) => ({ ...n, urgent: n.priority === 'urgente' && ['new_brief', 'dispatch', 'loop', 'task_new'].includes(n.kind) }));
+  // Les messages non lus, par canal (mêmes règles que l'application : pas les miens, pas les messages système, pas les fils de brief).
+  const reads = Object.fromEntries(all('SELECT channel, last_read_at FROM channel_reads WHERE user_id = ?', user.id).map((r) => [r.channel, r.last_read_at]));
+  const since = new Date(Date.now() - 120 * 864e5).toISOString();
+  const chats = {};
+  for (const m of all(`SELECT id, channel, author_id, body, gif, created_at FROM messages WHERE created_at >= ? AND author_id != ? AND kind != 'system'
+    AND channel NOT LIKE 'brief:%' AND (channel NOT LIKE 'dm:%' OR channel LIKE ? OR channel LIKE ?) ORDER BY created_at`, since, user.id, `dm:${user.id}:%`, `dm:%:${user.id}`)) {
+    if (m.created_at <= (reads[m.channel] || user.created_at || '')) continue;
+    const c = chats[m.channel] || (chats[m.channel] = { channel: m.channel, count: 0 });
+    c.count += 1; c.last = { id: m.id, author: userName(m.author_id), body: m.gif ? 'un GIF' : String(m.body || '').slice(0, 140), created_at: m.created_at };
+  }
+  const chatList = Object.values(chats).map((c) => ({
+    ...c, label: c.channel.startsWith('dm:') ? userName(c.channel.split(':').slice(1).find((x) => x !== user.id)) || 'Message privé' : `#${{ general: 'général', crea: 'studio-créa', commerciaux: 'commerciaux' }[c.channel] || c.channel}`,
+  }));
+  return {
+    me: {
+      id: user.id, full_name: user.full_name, role: user.role, birth_date: user.birth_date || '', sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false, gags: prefs.brio_gags !== false,
+      // v2.5 : la voix de Brio (séparée des sons de travail), son niveau d'animation, « ne pas déranger », son petit nom, son caractère, son accessoire.
+      voice: prefs.brio_voice !== false, level: prefs.brio_level || 'normal', dnd: prefs.brio_dnd !== false, nick: prefs.brio_name || '', char: prefs.brio_char || 'joueur', acc: prefs.brio_acc || '', skin: prefs.brio_skin || 'classique', mem: prefs.brio_mem || {},
+    },
+    notifications, chats: chatList,
+    total: notifications.length + chatList.reduce((a, c) => a + c.count, 0),
+    hours: workHours(),
+  };
+});
+
+/** v2.5 : « Un Brio à toi ». Le nombre de briefs livrés (accessoires à gagner) et le carnet de souvenirs, calculés depuis la base. */
+route('GET', '/api/brio', (req, res, { user }) => {
+  const prefs = safeJson(user.prefs, {}); const mem = prefs.brio_mem || {};
+  const mine = `SELECT DISTINCT b.id, b.project_name, b.created_at, b.delivered_at FROM briefs b LEFT JOIN brief_assignees a ON a.brief_id = b.id
+    WHERE b.status != 'brouillon' AND (a.user_id = ? OR b.created_by = ?)`;
+  const briefs = all(`${mine} ORDER BY b.created_at`, user.id, user.id);
+  const delivered = briefs.filter((b) => b.delivered_at).sort((a, b) => (a.delivered_at < b.delivered_at ? -1 : 1));
+  const souvenirs = [];
+  const add = (at, icon, title, text) => { if (at) souvenirs.push({ at, icon, title, text }); };
+  add(user.created_at, 'spark', 'Notre rencontre', 'Le jour où ton compte FACTORAMA a été créé. Depuis, je ne te lâche plus.');
+  if (briefs[0]) add(briefs[0].created_at, 'file', 'Ton premier brief', `« ${briefs[0].project_name} »`);
+  if (delivered[0]) add(delivered[0].delivered_at, 'check', 'Ton premier brief livré', `« ${delivered[0].project_name} »`);
+  for (const n of [10, 25, 50, 100, 150, 200, 300, 500]) if (delivered[n - 1]) add(delivered[n - 1].delivered_at, 'star', `${n}e brief livré`, `« ${delivered[n - 1].project_name} »${n % 25 === 0 ? ' : un nouvel accessoire pour moi !' : ''}`);
+  if (user.birth_date) { const y = new Date().getFullYear(); const d = `${y}-${user.birth_date.slice(-5)}`; if (d <= new Date().toISOString().slice(0, 10)) add(`${d}T08:00:00.000Z`, 'gift', 'Ton anniversaire', 'Je t’ai mis mon chapeau de fête !'); }
+  if (mem.chessFirst) add(mem.chessFirst, 'star', 'Ta première victoire aux échecs', `${mem.chess || 1} mat${(mem.chess || 1) > 1 ? 's' : ''} en un coup trouvé${(mem.chess || 1) > 1 ? 's' : ''} depuis.`);
+  if (mem.pongFirst) add(mem.pongFirst, 'play', 'Ta première victoire au Pong', `${mem.pong || 1} partie${(mem.pong || 1) > 1 ? 's' : ''} gagnée${(mem.pong || 1) > 1 ? 's' : ''} contre moi depuis.`);
+  souvenirs.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { delivered: delivered.length, briefs: briefs.length, souvenirs };
+});
 
 /* --- Profil et espace personnel --- */
 route('PATCH', '/api/me', async (req, res, { user }) => {
@@ -625,6 +675,7 @@ route('POST', '/api/channels/read', async (req, res, { user }) => {
   // Lu jusqu'au dernier message du canal (même si une horloge de poste est en avance).
   const lastMsg = one('SELECT MAX(created_at) AS t FROM messages WHERE channel = ?', String(b.channel))?.t || '';
   run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, String(b.channel), lastMsg > nowIso() ? lastMsg : nowIso());
+  sendTo([user.id], 'lu', {}); // Brio sur le bureau met son compteur à jour
   return { ok: true, silent: true };
 });
 

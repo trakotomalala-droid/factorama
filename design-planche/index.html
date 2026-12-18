@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brio v2.5 : planche à valider</title>
+<meta name="claude:search" content="Brio v2.5 planche de design : tenues, accessoires 3D, vol aux réacteurs bleus, promenade, voix, mode muet et niveau de calme, à valider par Toky avant programmation">
+<style>
+  :root { --red: #E23A31; --ink: #17151a; --mute: #6c6870; --line: #ece8ea; --bg: #f6f3f4; --card: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Poppins, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 28px 20px 80px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
+  .kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+  .kicker i { width: 10px; height: 10px; background: var(--red); transform: rotate(45deg); border-radius: 2px; display: inline-block; }
+  h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.1; margin: 6px 0 6px; letter-spacing: -.02em; }
+  .lead { margin: 0; color: var(--mute); max-width: 640px; line-height: 1.5; }
+  .stamp { background: var(--ink); color: #fff; border-radius: 999px; padding: 10px 16px; font-size: 13px; font-weight: 500; }
+  h2 { font-size: 20px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--mute); margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
+  section { background: var(--card); border-radius: 26px; padding: 24px; margin-top: 18px; box-shadow: 0 1px 0 var(--line), 0 12px 40px -24px rgba(40, 10, 10, .18); }
+  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--red); color: #fff; font-size: 13px; font-weight: 600; margin-right: 8px; vertical-align: 2px; }
+
+  /* scène */
+  .studio { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+  .stage-box { position: relative; border-radius: 22px; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 58%, #ffffff 0%, #eeeef1 60%, #e3e3e8 100%); aspect-ratio: 16 / 10; }
+  #stage { width: 100%; height: 100%; display: block; }
+  #bulle { position: absolute; left: 50%; top: 9%; transform: translate(-50%, 8px) scale(.9); opacity: 0; background: var(--red); color: #fff; padding: 10px 16px; border-radius: 16px; font-weight: 600; font-size: 15px; transition: .25s cubic-bezier(.2, .9, .3, 1.3); pointer-events: none; white-space: nowrap; }
+  #bulle::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 14px; height: 14px; background: var(--red); transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
+  #bulle.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .scenes { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .scenes button, .seg button, .voice button, .btn { font: inherit; border: 0; cursor: pointer; border-radius: 999px; transition: transform .12s, background .15s, color .15s; }
+  .scenes button { background: rgba(255, 255, 255, .86); backdrop-filter: blur(8px); padding: 8px 13px; font-size: 13px; font-weight: 500; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+  .scenes button.on { background: var(--ink); color: #fff; }
+  button:active { transform: scale(.96); }
+  #legende { margin: 12px 4px 0; font-size: 14px; color: var(--mute); line-height: 1.5; min-height: 42px; }
+  #legende b { color: var(--ink); }
+  .side h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--mute); margin: 0 0 10px; font-weight: 600; }
+  #skins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .skin { font: inherit; border: 2px solid transparent; background: var(--bg); border-radius: 16px; padding: 4px 2px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: border-color .15s, transform .12s; }
+  .skin img { width: 100%; aspect-ratio: 150 / 175; object-fit: contain; }
+  .skin span { font-size: 10.5px; line-height: 1.15; text-align: center; color: var(--mute); }
+  .skin.on { border-color: var(--red); background: #fff; }
+  .skin.on span { color: var(--ink); font-weight: 600; }
+  .skin-info { margin-top: 14px; padding: 14px; border-radius: 16px; background: var(--bg); }
+  .skin-info b { display: block; font-size: 15px; }
+  .skin-info small { color: var(--mute); line-height: 1.45; display: block; margin-top: 4px; }
+  .note { font-size: 12.5px; color: var(--mute); line-height: 1.5; margin: 12px 2px 0; }
+
+  /* galerie de vote */
+  #vote-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+  @media (max-width: 520px) { #vote-skins { grid-template-columns: 1fr; } }
+  .vote { display: flex; gap: 12px; padding: 12px; border-radius: 18px; background: var(--bg); align-items: center; }
+  .vote { flex-direction: column; align-items: stretch; }
+  .pair { display: flex; flex-direction: column; gap: 8px; }
+  .pair figure { margin: 0; flex: 1; background: #fff; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; align-items: center; }
+  .pair img.ref { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+  .pair img.mine { width: 100%; aspect-ratio: 900 / 350; object-fit: contain; }
+  .pair figcaption { font-size: 11px; color: var(--mute); margin-top: 4px; }
+  .vote-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .vote-txt small { color: var(--mute); font-size: 12px; line-height: 1.4; }
+  .seg { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+  .seg button { background: #fff; padding: 5px 10px; font-size: 12px; font-weight: 500; }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .seg button[data-v="non"].on { background: #8b8590; }
+
+  /* accessoires et règles */
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .rule { background: var(--bg); border-radius: 18px; padding: 14px 16px; }
+  .rule b { display: block; margin-bottom: 4px; }
+  .rule p { margin: 0; color: var(--mute); font-size: 13.5px; line-height: 1.5; }
+  .rule .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #fde7e5; color: var(--red); margin-bottom: 6px; }
+  .rule .tag.out { background: #ececee; color: #6c6870; }
+
+  /* voix */
+  #voix { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .voice { border: 2px solid transparent; background: var(--bg); border-radius: 20px; padding: 16px; transition: border-color .15s, transform .2s; }
+  .voice.ping { transform: scale(1.015); }
+  .voice.on { border-color: var(--red); background: #fff; }
+  .voice-top { display: flex; justify-content: space-between; align-items: center; }
+  .voice-top b { font-size: 17px; }
+  .pill { font-size: 11px; font-weight: 600; background: #fff; border-radius: 999px; padding: 3px 9px; color: var(--mute); }
+  .voice p { color: var(--mute); font-size: 13px; line-height: 1.45; margin: 8px 0 12px; min-height: 56px; }
+  .voice-act { display: flex; gap: 6px; flex-wrap: wrap; }
+  .voice button { background: #fff; padding: 7px 12px; font-size: 12.5px; font-weight: 500; }
+  .voice button.pick { background: var(--ink); color: #fff; margin-left: auto; }
+  .voice.on button.pick { background: var(--red); }
+  .notif-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: 16px; border: 1px dashed #d9d3d6; font-size: 13.5px; color: var(--mute); }
+  .notif-row button { background: #fff; border: 1px solid var(--line); padding: 7px 12px; font-size: 12.5px; }
+
+  /* réglages */
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { border-radius: 20px; background: var(--bg); padding: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row b { display: block; font-size: 14.5px; }
+  .row small { color: var(--mute); font-size: 12.5px; line-height: 1.4; display: block; }
+  .switch { position: relative; width: 46px; height: 28px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px; background: #cfcad0; transition: .2s; cursor: pointer; }
+  .switch span::after { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: .22s cubic-bezier(.3, 1.4, .5, 1); }
+  .switch input:checked + span { background: var(--red); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:disabled + span { opacity: .55; cursor: not-allowed; }
+  .levels { display: grid; gap: 8px; }
+  .lvl { display: flex; gap: 12px; padding: 12px 14px; border-radius: 16px; background: #fff; cursor: pointer; border: 2px solid transparent; align-items: flex-start; }
+  .lvl input { accent-color: var(--red); margin-top: 4px; }
+  .lvl:has(input:checked) { border-color: var(--red); }
+  .lvl b { display: block; font-size: 14.5px; }
+  .lvl small { color: var(--mute); font-size: 12.5px; line-height: 1.45; }
+
+  /* choix */
+  .checks { display: grid; gap: 6px; margin-bottom: 14px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; padding: 8px 10px; border-radius: 12px; background: var(--bg); cursor: pointer; }
+  .check input { accent-color: var(--red); margin-top: 4px; }
+  textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; resize: vertical; background: #fff; }
+  #resume { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: var(--bg); min-height: 200px; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .btn { background: var(--ink); color: #fff; padding: 12px 22px; font-weight: 600; font-size: 15px; }
+  .btn:hover { background: var(--red); }
+  #compteur { color: var(--mute); font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .studio, .settings { grid-template-columns: 1fr; }
+    .stage-box { aspect-ratio: 4 / 5; }
+    #skins { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <span class="kicker"><i></i> FACTORAMA · Brio v2.5</span>
+      <h1>La planche à valider</h1>
+      <p class="lead">Tout ce que tu vois ici est le vrai Brio en 3D, mais <b>rien n'est encore programmé dans FACTORAMA</b>. Tu regardes, tu écoutes, tu coches, puis tu me copies tes choix.</p>
+    </div>
+    <span class="stamp">En attente de ton accord</span>
+  </header>
+
+  <section>
+    <h2><span class="num">1</span>Le studio : tenues et animations</h2>
+    <p class="sub">Choisis une tenue à droite, puis une animation en bas de la scène. Tu peux tourner autour avec les deux en même temps (une tenue + la promenade, une tenue + le vol…).</p>
+    <div class="studio">
+      <div>
+        <div class="stage-box">
+          <canvas id="stage" aria-label="Brio en 3D"></canvas>
+          <div id="bulle"></div>
+          <div class="scenes" id="scenes"></div>
+        </div>
+        <p id="legende"></p>
+      </div>
+      <aside class="side">
+        <h3>Tenues</h3>
+        <div id="skins"></div>
+        <div class="skin-info"><b id="skin-nom"></b><small id="skin-desc"></small></div>
+        <p class="note">Tenues refaites d'après tes images Gemini. Ce sont des tenues <b>inspirées</b> de personnages connus (couleurs et accessoires reconnaissables), sans logo ni nom officiel : ces personnages appartiennent à de grands studios, on évite de les copier tels quels.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>Ton avis sur chaque tenue</h2>
+    <p class="sub">Chaque tenue est refaite en 3D d'après ton image Gemini, que tu vois à gauche. Le Brio dessous reste le même (forme, écran, yeux). Pour la voir bouger et tourner, clique sur la tenue dans le studio au-dessus. « Je garde » : elle ira dans le choix de tenue. « À retoucher » : dis-moi quoi dans les remarques.</p>
+    <div id="vote-skins"></div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Ce qui change dans ses animations</h2>
+    <p class="sub">Tes retours, transformés en règles. Les accessoires visibles dans le studio sont ceux qui seront programmés.</p>
+    <div class="grid3">
+      <div class="rule"><span class="tag">3D</span><b>Tous les accessoires en volume</b><p>Tasse rouge Facto avec vapeur, multiprise et câble, assiette et fourchette, casque, notes de musique : même matière et même lumière que Brio.</p></div>
+      <div class="rule"><span class="tag">Écran</span><b>La recharge se lit sur son écran</b><p>Batterie et niveau uniquement dans son écran (barres + points verts qui se remplissent). Plus aucun pictogramme autour de lui.</p></div>
+      <div class="rule"><span class="tag">Nouveau</span><b>Vol aux réacteurs bleus</b><p>Flammes bleues qui vacillent, reflet bleu au sol, fumée qui s'étale en anneau au décollage et à l'atterrissage.</p></div>
+      <div class="rule"><span class="tag">Nouveau</span><b>Promenade</b><p>Il se dandine dans son coin d'écran, s'arrête, regarde autour de lui, repart. C'est sa principale animation de veille.</p></div>
+      <div class="rule"><span class="tag out">Retiré</span><b>Les dessins plats autour de lui</b><p>Les « zZz », l'assiette dessinée, l'éternuement et l'explosion en 2D disparaissent : soit en 3D, soit sur son écran, soit rien.</p></div>
+      <div class="rule"><span class="tag out">Moins souvent</span><b>Il parle beaucoup moins</b><p>Il ne parle que pour : bonjour le matin, midi 30, fin de journée, et quand tu cliques sur lui. Le reste du temps, il bouge sans bruit.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Sa nouvelle voix</h2>
+    <p class="sub">L'ancien « bri-i-o » est supprimé. Aucune de ces voix n'est une petite mélodie chantée : une seule note, un glissé ou une clochette. Écoute et choisis-en une.</p>
+    <div id="voix"></div>
+    <div class="notif-row">
+      <span><b>À comparer :</b> le son des notifications de travail. Il reste, même quand Brio est muet.</span>
+      <button id="notif">▶ Notification</button>
+      <button id="notif-urgent">▶ Brief urgent (nouveau, montant)</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>Muet et calme : ce que verra chaque créa</h2>
+    <p class="sub">Maquette des réglages (dans Mon espace et dans le clic droit sur Brio). Tu peux déjà jouer avec l'interrupteur de voix : les boutons « Quand il parle » et la scène Midi 30 en tiennent compte.</p>
+    <div class="settings">
+      <div class="panel">
+        <div class="row"><div><b>Voix de Brio</b><small id="etat-voix">Brio parle (bonjour, midi 30, fin de journée)</small></div><label class="switch"><input type="checkbox" id="sw-voix" checked><span></span></label></div>
+        <div class="row"><div><b>Sons des notifications de travail</b><small>Nouveau brief, message, brief oral : toujours entendus, même si Brio est muet.</small></div><label class="switch"><input type="checkbox" checked><span></span></label></div>
+        <div class="row"><div><b>Ne pas déranger quand je travaille</b><small>Tant que tu tapes ou dessines, Brio reste immobile et silencieux. Il attend une pause (30 secondes sans clavier ni souris).</small></div><label class="switch"><input type="checkbox" checked><span></span></label></div>
+        <div class="row"><div><b>Présentation ou plein écran</b><small>Brio se cache tout seul pendant une présentation ou une vidéo plein écran.</small></div><label class="switch"><input type="checkbox" checked><span></span></label></div>
+      </div>
+      <div class="panel">
+        <b style="display:block;margin-bottom:10px">Niveau d'animation</b>
+        <div class="levels">
+          <label class="lvl"><input type="radio" name="niveau" value="discret"><div><b>Discret</b><small>Il respire et cligne des yeux. Il ne bouge que pour une notification. Aucune parole spontanée.</small></div></label>
+          <label class="lvl"><input type="radio" name="niveau" value="normal" checked><div><b>Normal (conseillé par défaut)</b><small>Un petit geste toutes les 10 minutes environ, pendant tes pauses. Promenade, café, étirement. Il parle 3 fois par jour.</small></div></label>
+          <label class="lvl"><input type="radio" name="niveau" value="anime"><div><b>Animé</b><small>Un geste toutes les 3 minutes environ, plus de numéros (vol, musique, échecs). Pour ceux qui aiment l'avoir vivant.</small></div></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">6</span>Un Brio à toi (façon tamagotchi, sans le nourrir)</h2>
+    <p class="sub">Pas d'intelligence artificielle, rien de lourd : quelques souvenirs gardés sur l'ordinateur de chacun (quelques Ko). Le but : qu'on s'y attache et que chaque Brio ressemble un peu à son créa. Essaie ci-dessous, puis coche les idées que tu veux.</p>
+    <div class="settings">
+      <div class="panel">
+        <div class="row"><div><b>Son petit nom pour toi</b><small>Brio t'appelle comme tu veux au bonjour.</small></div><input id="perso-nom" value="Toky" maxlength="16" style="font:inherit;width:130px;border:1px solid var(--line);border-radius:12px;padding:8px 10px"></div>
+        <div class="row"><div><b>Son caractère</b><small>Change ses phrases et ses gestes préférés, pas leur nombre.</small></div>
+          <select id="perso-car" style="font:inherit;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff">
+            <option value="joueur">Joueur</option><option value="zen">Zen</option><option value="taquin">Taquin (gentil)</option><option value="pro">Sérieux</option>
+          </select></div>
+        <div class="row"><div><b>Essayer</b><small>Brio te salue avec ce caractère, dans la scène du haut.</small></div><button class="btn" id="perso-go" style="padding:9px 16px;font-size:13.5px">Bonjour Brio</button></div>
+      </div>
+      <div class="grid3" style="grid-template-columns:1fr">
+        <div class="rule"><span class="tag">Humeur</span><b>Il vit ta journée avec toi</b><p>Brief livré : il est fier et lève les bras. Grosse journée : il te propose une pause. Lundi matin : il bâille avec toi. Son humeur se voit sur son écran.</p></div>
+        <div class="rule"><span class="tag">Souvenirs</span><b>Son carnet de souvenirs</b><p>Il retient ton premier brief, ton 100e, ton anniversaire, tes victoires aux échecs et au Pong. Un clic droit « Nos souvenirs » les montre en petites cartes.</p></div>
+        <div class="rule"><span class="tag">Habitudes</span><b>Il prend tes manies</b><p>Le geste sur lequel tu cliques le plus devient son tic. Si tu prends ton café à 10 h, il prend le sien à 10 h.</p></div>
+        <div class="rule"><span class="tag">Il grandit</span><b>Des tenues à gagner</b><p>Tous les 25 briefs livrés, il débloque un accessoire (lunettes, écharpe, tenue). Ton Brio montre ton parcours dans l'agence.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">7</span>Tes choix</h2>
+    <p class="sub">Coche ce qui te va, ajoute tes remarques, puis « Copier mes choix » et colle le texte dans notre fil. Je ne programme qu'après.</p>
+    <div class="checks">
+      <label class="check"><input type="checkbox" data-label="Accessoires en 3D (tasse, multiprise, assiette, casque, notes)"><span>Les accessoires en 3D me vont (tasse, multiprise, assiette, casque, notes)</span></label>
+      <label class="check"><input type="checkbox" data-label="Recharge uniquement sur son écran"><span>La recharge uniquement sur son écran me va</span></label>
+      <label class="check"><input type="checkbox" data-label="Vol aux réacteurs bleus et fumée"><span>Le vol aux réacteurs bleus avec la fumée me va</span></label>
+      <label class="check"><input type="checkbox" data-label="Promenade"><span>La promenade me va</span></label>
+      <label class="check"><input type="checkbox" data-label="Interrupteur Voix de Brio séparé des notifications"><span>L'interrupteur « Voix de Brio », séparé des sons de notification, me va</span></label>
+      <label class="check"><input type="checkbox" data-label="Petit nom et caractère au choix"><span>Un petit nom et un caractère au choix pour chaque Brio</span></label>
+      <label class="check"><input type="checkbox" data-label="Humeur qui suit la journée"><span>Son humeur suit la journée (fier, pause, bâillement)</span></label>
+      <label class="check"><input type="checkbox" data-label="Carnet de souvenirs"><span>Son carnet de souvenirs</span></label>
+      <label class="check"><input type="checkbox" data-label="Il prend nos manies"><span>Il prend nos manies (geste préféré, heure du café)</span></label>
+      <label class="check"><input type="checkbox" data-label="Accessoires à gagner avec les briefs livrés"><span>Des accessoires à gagner avec les briefs livrés</span></label>
+      <label class="check"><input type="checkbox" data-label="Ne pas déranger quand je travaille"><span>« Ne pas déranger quand je travaille » activé par défaut</span></label>
+    </div>
+    <textarea id="remarques" rows="3" placeholder="Tes remarques : une tenue à retoucher, une couleur, un geste à ajouter…"></textarea>
+    <textarea id="resume" readonly aria-label="Résumé de tes choix" style="margin-top:10px"></textarea>
+    <div class="actions"><button class="btn" id="copier">Copier mes choix</button><span id="compteur"></span></div>
+  </section>
+</div>
+<script type="module" src="./planche.js"></script>
+</body>
+</html>

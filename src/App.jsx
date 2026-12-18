@@ -8,7 +8,7 @@ import BriefDrawer from './components/BriefDrawer.jsx';
 import CardView from './components/CardView.jsx';
 import BrioLife from './components/BrioLife.jsx';
 import Trafic from './views/Trafic.jsx';
-import Notifications from './components/Notifications.jsx';
+import Notifications, { openNotif } from './components/Notifications.jsx';
 import { Confetti, Skeleton } from './components/ui.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import Tour from './components/Tour.jsx';
@@ -17,7 +17,7 @@ import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
 import Une from './views/Une.jsx';
 import { BirthdayParty } from './components/Social.jsx';
-import PongHub from './components/Pong.jsx';
+import PongHub, { play } from './components/Pong.jsx';
 import Clients from './views/Clients.jsx';
 import CreaBoard from './views/CreaBoard.jsx';
 import Folders from './views/Folders.jsx';
@@ -29,6 +29,7 @@ import Pilotage from './views/Pilotage.jsx';
 import AllBriefs from './views/AllBriefs.jsx';
 import MonthlyReport from './views/MonthlyReport.jsx';
 import { BrioStill, setBrio3D } from './components/Brio3D.jsx';
+import { setBrioVoice } from './lib/brioSound.js';
 import Studio from './views/Studio.jsx';
 import Accounts from './views/Accounts.jsx';
 
@@ -127,6 +128,7 @@ export default function App() {
     r.dataset.logo = prefs.logo === 'blanc' ? 'blanc' : 'rouge';
   }, [prefs.accent, prefs.logo]);
   useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
+  useEffect(() => { setBrioVoice(prefs.sounds !== false, prefs.brio_voice !== false); }, [prefs.sounds, prefs.brio_voice]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);
@@ -181,6 +183,32 @@ export default function App() {
     startTour: () => { setOpenId(null); setCardId(null); setShowNotifs(false); setTour(true); },
     cardId,
   }), [me, data, people, clientName, reload, view, prefs, showToast, cardId]);
+
+  // Brio sur le bureau : un clic sur une de ses notifications ouvre FACTORAMA avec « #notif=… » (ou « #ouvrir=vue »).
+  const ctxRef = useRef(ctx); ctxRef.current = ctx;
+  useEffect(() => {
+    if (phase !== 'app') return undefined;
+    const handle = () => {
+      const m = window.location.hash.match(/^#(notif|ouvrir)=([\w:-]+)$/);
+      if (!m) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      const c = ctxRef.current;
+      if (m[1] === 'ouvrir') {
+        const v = m[2];
+        if (v === 'notifs') setShowNotifs(true);
+        else if (v === 'pong') play({ mode: 'solo' });
+        else if (v.startsWith('chat:')) c.go('chat', { channel: v.slice(5) });
+        else if (v.startsWith('brief:')) c.open(Number(v.slice(6)));
+        else c.go(v);
+        return;
+      }
+      const n = c.data.notifications.find((x) => x.id === m[2]);
+      if (n) openNotif(n, c); else setShowNotifs(true);
+    };
+    handle();
+    window.addEventListener('hashchange', handle);
+    return () => window.removeEventListener('hashchange', handle);
+  }, [phase, data.me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (phase === 'loading') return (
     <div className="shell" aria-busy="true" aria-label="Chargement de FACTORAMA">
