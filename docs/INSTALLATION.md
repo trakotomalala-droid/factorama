@@ -74,7 +74,8 @@ il annonce les nouveaux briefs, les messages et les notifications, et un clic ou
 
 1. Prenez le bon dossier : `Brio-Mac-AppleSilicon` (Mac avec puce M1, M2, M3…), `Brio-Mac-Intel` (Mac avec
    processeur Intel) ou `Brio-Windows`. Pour savoir sur Mac : menu Pomme > À propos de ce Mac.
-2. Double-cliquez sur `INSTALLER-BRIO` (Mac : la première fois, clic droit > Ouvrir).
+2. Windows : double-cliquez sur `INSTALLER-BRIO.bat`. Mac : ouvrez le Terminal, tapez `bash ` puis glissez
+   `INSTALLER-BRIO.command` dans la fenêtre et appuyez sur Entrée (ne pas ouvrir `Brio.app` directement).
 3. Tapez l'adresse de FACTORAMA (la même que dans le navigateur), puis connectez-vous.
 
 Brio se lance ensuite tout seul au démarrage. Clic droit sur lui pour le menu (le ramener en bas à gauche, le cacher,
