@@ -85,9 +85,13 @@ function dotsFrame(t) {
   for (const d of dots.list) {
     if (!d.inside) continue;
     let v = 0;
-    if (dotMode === 'idle') v = 0.08 * Math.sin(t * 1.6 - (d.r + d.c) * 0.35);
-    else if (dotMode === 'low') v = (Math.sin(t * 5) > 0 ? 0.18 : 0.02) * (d.r > 11 ? 1 : 0.3);
-    else if (dotMode === 'charge') { const lvl = chargeLevel * 18 - 1; v = d.c <= lvl ? 0.5 + 0.25 * Math.sin(t * 6 - d.r * 0.5) : -0.05; }
+    if (dotMode === 'low' || dotMode === 'charge') { // une batterie en points : contour, embout, et le remplissage
+      const inR = d.r >= 6 && d.r <= 10; const edge = inR && ((d.c === 4 || d.c === 12) || ((d.r === 6 || d.r === 10) && d.c >= 4 && d.c <= 12)); const tip = d.c === 13 && d.r >= 7 && d.r <= 9;
+      const cell = d.r >= 7 && d.r <= 9 && d.c >= 5 && d.c <= 11; const n = Math.max(dotMode === 'low' ? 1 : 0, Math.round(chargeLevel * 7));
+      v = edge || tip ? 0.55 : 0;
+      if (cell && d.c - 5 < n) v = dotMode === 'low' ? (Math.sin(t * 7) > 0 ? 1.1 : 0.1) : 0.95 + 0.2 * Math.sin(t * 6 - d.c);
+      if (!inR && !tip) v = dotMode === 'charge' ? 0.05 * Math.max(0, Math.sin(t * 3 - d.c * 0.6)) : 0;
+    } else if (dotMode === 'idle') v = 0.08 * Math.sin(t * 1.6 - (d.r + d.c) * 0.35);
     else if (dotMode === 'music') { const col = Math.abs(Math.sin(t * 5 + d.c * 1.7)) * 9 + 4; v = 16 - d.r < col ? 0.55 : 0; }
     else if (dotMode === 'fly') { const dist = Math.hypot(d.c - 8, d.r - 8); v = 0.6 * Math.max(0, Math.sin(dist * 0.8 - t * 9)); }
     else if (dotMode === 'walk') v = ((d.c + Math.floor(t * 8)) % 6 === 0 ? 0.45 : 0) * (Math.abs(d.r - 8) < 5 ? 1 : 0.3);
@@ -128,7 +132,7 @@ loop();
 
 /* ---------------- Tenues ---------------- */
 let undoSkin = () => {}; let skin = SKINS[0];
-function wearSkin(s) { undoSkin(); b.extra = {}; undoSkin = s.build(b) || (() => {}); skin = s; }
+function wearSkin(s) { undoSkin(); b.extra = {}; undoSkin = s.build(b) || (() => {}); skin = s; if (b.extra.hand) b.extra.hand.userData.rest = b.extra.hand.rotation.clone(); }
 
 /* ---------------- Les scènes (chacune s'arrête proprement) ---------------- */
 let runId = 0; const temp = [];
@@ -138,6 +142,12 @@ function reset() {
   armL.rotation.set(0, 0, armL.userData.rest); armR.rotation.set(0, 0, armR.userData.rest);
   head.rotation.set(0, 0, 0); bodyPivot.rotation.set(0, 0, 0); bodyPivot.position.set(0, 0, 0);
   b.root.position.set(0, 0, 0); b.root.rotation.set(0, -0.35, 0);
+  { const ex = b.extra || {}; // remettre les accessoires de la tenue en place si un geste a été interrompu
+    if (ex.saber) ex.saber.userData.blade.scale.set(1, 1, 1);
+    if (ex.hand) { ex.hand.rotation.copy(ex.hand.userData.rest || (ex.hand.userData.rest = ex.hand.rotation.clone())); ex.hand.userData.twirl.rotation.set(0, 0, 0); }
+    if (ex.shield) { ex.shield.position.set(-0.5, -0.52, 0.05); ex.shield.rotation.set(0, -Math.PI / 2, 0); }
+    if (ex.kunai) ex.kunai.rotation.set(0, 0, 0);
+    if (ex.aura) ex.aura.visible = false; }
   b.setEyes('round'); dotMode = 'idle'; jets.visible = false; jets.userData.light.intensity = 0; smokeRate = 0; chargeLevel = 0;
   for (const k of Object.keys(props)) props[k].visible = false;
   say('');
@@ -195,14 +205,13 @@ const SCENES = {
     nom: 'Recharge (tout sur son écran)', txt: 'D\'abord « batterie faible » sur son écran (une barre rouge qui clignote, il fatigue). Puis la prise 3D sort de la multiprise et se branche dans son dos. Puis la batterie se remplit sur son écran, du rouge au vert.',
     run: async (id) => {
       const p = attach(b.root, plug()); const setT = p.userData.setT; const led = p.userData.led;
-      const bars = b.parts.eyeKinds.battery.userData.bars;
-      const colorAt = (k) => (k < 0.3 ? 0xFF3B30 : k < 0.6 ? 0xFFA41B : 0x2BD47D);
+      eyes.visible = false; temp.push(() => { eyes.visible = true; });
+      b.root.rotation.y = 0.55; // on voit son flanc gauche, où la prise se branche
       const back = new THREE.Vector3();
       while (alive(id)) {
         // 1. batterie faible
         setT(0); led.material.color.set(0x555555); chargeLevel = 0;
-        b.setEyes('battery'); dotMode = 'low'; bars.forEach((x) => { x.visible = false; x.material.color.set(0xFF3B30); });
-        updaters.add((t) => { bars[0].visible = Math.sin(t * 6) > 0; });
+        eyes.visible = false; dotMode = 'low'; tints.low = [1, 0.18, 0.14];
         await tl().add(head.rotation, { x: 0.22, duration: 900, ease: 'outQuad' }).add(bodyPivot.position, { y: -0.06, duration: 900 }, '<<').add(armL.rotation, { z: -0.08, duration: 900 }, '<<').add(armR.rotation, { z: 0.08, duration: 900 }, '<<').then();
         await wait(1300); if (!alive(id)) return;
         // 2. la prise se branche
@@ -212,11 +221,11 @@ const SCENES = {
         await tl().add(bodyPivot.position, { y: [-0.06, 0.08, 0], duration: 380, ease: 'outBack' }).add(head.rotation, { x: 0, duration: 500 }, '<<').add(armL.rotation, { z: armL.userData.rest, duration: 500 }, '<<').add(armR.rotation, { z: armR.userData.rest, duration: 500 }, '<<').then();
         // 3. la batterie se remplit sur l'écran
         dotMode = 'charge';
-        updaters.add(() => { const c = colorAt(chargeLevel); bars.forEach((x, i) => { x.visible = chargeLevel > (i + 0.5) / 4; x.material.color.set(c); }); tints.charge = chargeLevel < 0.3 ? [1, 0.25, 0.2] : chargeLevel < 0.6 ? [1, 0.65, 0.15] : [0.2, 1, 0.5]; });
+        updaters.add(() => { tints.charge = chargeLevel < 0.3 ? [1, 0.25, 0.2] : chargeLevel < 0.6 ? [1, 0.65, 0.15] : [0.2, 1, 0.5]; });
         await anim({ v: 0.05 }, { v: 1, duration: 4200, ease: 'linear', onUpdate: (a) => { chargeLevel = a.targets[0].v; } }).then();
         if (!alive(id)) return;
         // 4. plein : content, la prise se débranche
-        updaters.clear(); b.setEyes('happy'); ripple();
+        updaters.clear(); await wait(500); eyes.visible = true; b.setEyes('happy'); dotMode = 'idle'; ripple();
         await tl().add(bodyPivot.position, { y: [0, 0.4, 0], duration: 600, ease: 'outQuad' }).add(armR.rotation, { z: [armR.userData.rest, 2.4, armR.userData.rest], duration: 900 }, '<<').then();
         await wait(900);
         await anim({ k: 1 }, { k: 0, duration: 1100, ease: 'inOutCubic', onUpdate: (a) => setT(a.targets[0].k) }).then();
@@ -260,7 +269,7 @@ const SCENES = {
       table.add(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.06, 32), wood).translateY(0.03));
       table.traverse((m) => { m.castShadow = true; m.userData.skin = true; });
       const p = plate(); p.scale.setScalar(0.85); p.position.y = 1.1; table.add(p);
-      const f = p.userData.fork; f.position.y = -0.3; f.traverse((m) => { m.userData.skin = true; }); attach(armR, grip(armR, 1, f, { up: 1.35, out: 0.15 }));
+      const f = p.userData.fork; f.position.y = -0.3; f.traverse((m) => { m.userData.skin = true; }); const fh = grip(armR, 1, f, { up: 1.35, out: 0.15 }); temp.push(() => fh.removeFromArm());
       say('Midi 30 : bon appétit !');
       while (alive(id)) {
         dotMode = 'eat';
@@ -284,12 +293,13 @@ async function skinGesture(id) {
       // allumage, deux pirouettes sabre tendu, moulinet, garde
       const blade = ex.saber.userData.blade; const hand = ex.hand; b.setEyes('angry');
       updaters.add(() => { blade.scale.x = blade.scale.z = 1 + (Math.random() - 0.5) * 0.15; });
-      await tl().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(armR.rotation, { z: 1.6, x: 0, duration: 450, ease: 'outBack' }, '<<').then(); if (!alive(id)) return;
+      const T = hand.userData.twirl;
+      await tl().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(hand.rotation, { x: Math.PI / 2, z: -0.1, duration: 300 }, '<<').add(armR.rotation, { z: 1.6, x: 0, duration: 450, ease: 'outBack' }, '<<').then(); if (!alive(id)) return;
       await tl().add(b.root.rotation, { y: [-0.35, -0.35 + Math.PI * 4], duration: 1500, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.45, 0, 0.3, 0], duration: 1500, ease: 'outQuad' }, '<<').then(); if (!alive(id)) return;
-      await tl().add(hand.rotation, { x: [0.75, 0.75 + Math.PI * 4], duration: 1300, ease: 'inOutSine' }).then(); if (!alive(id)) return;
+      await tl().add(T.rotation, { y: [0, Math.PI * 4], duration: 1300, ease: 'inOutSine' }).then(); T.rotation.y = 0; if (!alive(id)) return;
       await tl().add(armR.rotation, { z: 0.95, x: -0.75, duration: 420, ease: 'outBack' }).add(bodyPivot.rotation, { y: [0, -0.35], duration: 420 }, '<<').then();
       await wait(700);
-      await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').then();
+      await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').add(hand.rotation, { x: 0.75, z: -0.35, duration: 600 }, '<<').then();
       b.setEyes('round');
       break;
     }
@@ -301,10 +311,12 @@ async function skinGesture(id) {
       break;
     }
     case 'bouclier': {
+      // il ramène le bouclier devant lui (parade), le fait tourner, puis le remet sur le côté du bras
       const s = ex.shield; b.setEyes('angry');
-      await tl().add(armL.rotation, { z: -2.0, duration: 450, ease: 'outBack' }).add(bodyPivot.position, { y: [0, -0.15, 0], duration: 400 }, '<<').then();
-      await tl().add(s.rotation, { z: [0, Math.PI * 2], duration: 900, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.35, 0], duration: 600, ease: 'outQuad' }, '<<').then(); s.rotation.z = 0;
-      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 500 }).then();
+      await tl().add(armL.rotation, { x: -1.3, z: 0.05, duration: 500, ease: 'outBack' }).add(s.position, { x: -0.18, y: -1.12, z: 0.05, duration: 500 }, '<<').add(s.rotation, { x: Math.PI / 2, y: 0, duration: 500 }, '<<').add(bodyPivot.position, { y: [0, -0.12, 0], duration: 400 }, '<<').then(); if (!alive(id)) return;
+      await tl().add(s.rotation, { z: [0, Math.PI * 2], duration: 900, ease: 'inOutQuad' }).then(); s.rotation.z = 0; if (!alive(id)) return;
+      await wait(500);
+      await tl().add(armL.rotation, { x: 0, z: armL.userData.rest, duration: 500 }).add(s.position, { x: -0.5, y: -0.52, z: 0.05, duration: 500 }, '<<').add(s.rotation, { x: 0, y: -Math.PI / 2, duration: 500 }, '<<').then();
       break;
     }
     case 'chenilles': {
@@ -460,6 +472,7 @@ function refresh() {
 buildUI();
 window.__check = () => {
   const body = b.parts.body; const skull = head.children[0];
+  scene.updateMatrixWorld(true);
   const inv1 = new THREE.Matrix4().copy(body.matrixWorld).invert(); const inv2 = new THREE.Matrix4().copy(skull.matrixWorld).invert();
   const sdf = (p, hx, hy, hz, r) => { const q = new THREE.Vector3(Math.abs(p.x) - hx + r, Math.abs(p.y) - hy + r, Math.abs(p.z) - hz + r); return new THREE.Vector3(Math.max(q.x, 0), Math.max(q.y, 0), Math.max(q.z, 0)).length() + Math.min(Math.max(q.x, q.y, q.z), 0) - r; };
   const out = {}; const v = new THREE.Vector3(); scene.updateMatrixWorld(true);
@@ -472,4 +485,5 @@ window.__check = () => {
   });
   return out;
 };
+
 window.__play = (skinId, sc) => { const btn = document.querySelector(`[data-skin="${skinId}"]`); btn.click(); if (sc) document.querySelector(`[data-scene="${sc}"]`).click(); };

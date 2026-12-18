@@ -22,8 +22,9 @@ function paint(b, color, extra = {}) {
 }
 /** La « main » : le bout de la palette. side = 1 (bras droit) ou -1 (bras gauche). L'objet tenu pointe vers l'avant et vers l'extérieur. */
 export function grip(arm, side, obj, { up = 0.9, out = 0.3 } = {}) {
-  const h = new THREE.Group(); h.position.set(side * 0.2, -0.86, 0.02); h.rotation.set(up, 0, -side * out, 'ZXY');
-  h.add(obj); arm.add(h); h.userData.hand = true; return h;
+  const twirl = new THREE.Group(); twirl.position.set(side * 0.2, -0.86, 0.02); arm.add(twirl); // tourne autour de l'axe du bras (moulinets)
+  const h = new THREE.Group(); h.rotation.set(up, 0, -side * out, 'ZXY');
+  h.add(obj); twirl.add(h); h.userData.hand = true; h.userData.twirl = twirl; h.removeFromArm = () => arm.remove(twirl); return h;
 }
 const mark = (g) => { g.traverse((m) => { m.userData.skin = true; if (m.isMesh) m.castShadow = true; }); return g; };
 
@@ -63,9 +64,9 @@ export const SKINS = [
       panel.add(new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.42, 0.08, 2, 0.04), phys(0x333338, { metalness: 0.6 })));
       [[0xff3030, -0.18], [0x30a0ff, 0], [0x40ff70, 0.18]].forEach(([c, x]) => panel.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), new THREE.MeshBasicMaterial({ color: c })), x, 0.06, 0.05)));
       bodyPivot.add(mark(panel));
-      const s = saber(0xff2020); s.position.y = 0.05; const h = grip(armR, 1, mark(s), { up: 0.75, out: 0.35 });
+      const s = saber(0xff2020); s.position.y = 0.05; const h = grip(armR, 1, mark(s), { up: 0.3, out: 0.5 });
       b.extra = { saber: s, hand: h };
-      return () => { undo(); head.remove(helm); bodyPivot.remove(cape); bodyPivot.remove(panel); armR.remove(h); };
+      return () => { undo(); head.remove(helm); bodyPivot.remove(cape); bodyPivot.remove(panel); h.removeFromArm(); };
     },
   },
   {
@@ -81,11 +82,11 @@ export const SKINS = [
       const scar = new THREE.Mesh(new THREE.ShapeGeometry(bolt), new THREE.MeshBasicMaterial({ color: 0xC0392B })); scar.position.set(-0.6, 0.75, 1.0); scar.rotation.z = 0.2; head.add(mark(scar)); parts.push([head, scar]);
       const sc = new THREE.Group();
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.19, 12, 48).rotateX(Math.PI / 2).scale(1, 1, 0.88), phys(0x7A1C1C, { roughness: 0.9, clearcoat: 0 })); sc.add(ring);
-      for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.16, 0.13, 2, 0.04), phys(i % 2 ? 0xE0A526 : 0x7A1C1C, { roughness: 0.9, clearcoat: 0 })); t.position.set(0.45, -0.25 - i * 0.16, 0.86); sc.add(t); }
+      for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.16, 0.13, 2, 0.04), phys(i % 2 ? 0xE0A526 : 0x7A1C1C, { roughness: 0.9, clearcoat: 0 })); t.position.set(0.45, -0.25 - i * 0.16, 0.99); sc.add(t); }
       neck.add(mark(sc)); parts.push([neck, sc]);
       const wand = new THREE.Group(); wand.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.1, 10), phys(0x5a3a22, { roughness: 0.7 })), 0, 0.4, 0));
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), glowMat(0xfff3b0)); tip.position.y = 0.97; wand.add(tip); wand.userData.tip = tip;
-      wand.position.y = -0.25; const wh = grip(armR, 1, mark(wand), { up: 1.25, out: 0.45 }); parts.push([armR, wh]);
+      wand.position.y = -0.25; const wh = grip(armR, 1, mark(wand), { up: 1.25, out: 0.45 }); parts.push([armR, wh.userData.twirl]);
       b.extra = { wand, hand: wh };
       return () => parts.forEach(([p, o]) => p.remove(o));
     },
@@ -96,14 +97,14 @@ export const SKINS = [
       const { head, armL, bodyPivot } = b.parts; const parts = [];
       const blue = phys(0x1F3E8C, { roughness: 0.3 });
       const helm = new THREE.Mesh(new THREE.SphereGeometry(1.3, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.42), blue); helm.scale.set(1, 0.8, 1); helm.position.y = 0.55; head.add(mark(helm)); parts.push([head, helm]);
-      for (const x of [-1, 1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 3), phys(0xffffff)); w.position.set(x * 1.18, 0.55, 0.1); w.rotation.z = -x * 0.9; head.add(mark(w)); parts.push([head, w]); }
+      for (const x of [-1, 1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 3), phys(0xffffff)); w.position.set(x * 1.42, 0.55, 0.1); w.rotation.z = -x * 0.9; head.add(mark(w)); parts.push([head, w]); }
       const star = (r1, r2) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? r2 : r1; const a = (i / 10) * Math.PI * 2 + Math.PI / 2; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return s; };
       const st = new THREE.Mesh(new THREE.ExtrudeGeometry(star(0.22, 0.09), { depth: 0.04, bevelEnabled: false }), phys(0xffffff)); st.position.set(0, 1.25, 0.55); st.rotation.x = -0.6; head.add(mark(st)); parts.push([head, st]);
       const shield = new THREE.Group();
       [[1.0, 0xC8202C], [0.8, 0xffffff], [0.6, 0xC8202C], [0.42, 0x1F3E8C]].forEach(([r, c], i) => shield.add(at(new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.08, 48).rotateX(Math.PI / 2), phys(c, { metalness: 0.5, roughness: 0.25 })), 0, 0, i * 0.03)));
       const s2 = new THREE.Mesh(new THREE.ExtrudeGeometry(star(0.34, 0.14), { depth: 0.04, bevelEnabled: false }), phys(0xffffff, { metalness: 0.4 })); s2.position.z = 0.12; shield.add(s2);
       shield.scale.setScalar(0.78); shield.position.set(-0.5, -0.52, 0.05); shield.rotation.y = -Math.PI / 2; armL.add(mark(shield)); parts.push([armL, shield]);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.0, 0.35, 40, 1, true), phys(0x1F3E8C, { side: THREE.DoubleSide })); band.position.y = 0.55; bodyPivot.add(mark(band)); parts.push([bodyPivot, band]);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.07, 1.05, 0.35, 40, 1, true), phys(0x1F3E8C, { side: THREE.DoubleSide })); band.position.y = 0.55; bodyPivot.add(mark(band)); parts.push([bodyPivot, band]);
       b.extra = { shield };
       return () => parts.forEach(([p, o]) => p.remove(o));
     },
@@ -155,15 +156,15 @@ export const SKINS = [
     build: (b) => {
       const { head, neck, armR } = b.parts; const parts = [];
       const band = new THREE.Group(); band.position.y = 0.72;
-      band.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.32, 40, 1, true), phys(0x1E2A4A, { roughness: 0.9, clearcoat: 0, side: THREE.DoubleSide })));
-      const plate = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.36, 0.08, 2, 0.05), phys(0xB9C0C8, { metalness: 0.85, roughness: 0.25 })); plate.position.z = 1.2; band.add(plate);
-      const sym = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 4, 4), phys(0x55595f, { metalness: 0.9 })); sym.position.z = 1.25; band.add(sym);
-      for (const [x, r] of [[-0.25, 0.4], [0.2, 0.2]]) { const tail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.75, 0.04, 2, 0.02), phys(0x1E2A4A, { roughness: 0.9 })); tail.position.set(x, -0.35, -1.22); tail.rotation.z = r; band.add(tail); }
+      band.add(new THREE.Mesh(new THREE.CylinderGeometry(1.31, 1.31, 0.32, 40, 1, true), phys(0x1E2A4A, { roughness: 0.9, clearcoat: 0, side: THREE.DoubleSide })));
+      const plate = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.36, 0.08, 2, 0.05), phys(0xB9C0C8, { metalness: 0.85, roughness: 0.25 })); plate.position.z = 1.3; band.add(plate);
+      const sym = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 4, 4), phys(0x55595f, { metalness: 0.9 })); sym.position.z = 1.35; band.add(sym);
+      for (const [x, r] of [[-0.25, 0.4], [0.2, 0.2]]) { const tail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.75, 0.04, 2, 0.02), phys(0x1E2A4A, { roughness: 0.9 })); tail.position.set(x, -0.35, -1.33); tail.rotation.z = r; band.add(tail); }
       head.add(mark(band)); parts.push([head, band]);
       const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.17, 12, 48).rotateX(Math.PI / 2).scale(1, 1, 0.88), phys(0xF07A1A, { roughness: 0.9, clearcoat: 0 })); neck.add(mark(scarf)); parts.push([neck, scarf]);
       const kunai = new THREE.Group(); kunai.add(at(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 4), phys(0x9aa1a8, { metalness: 0.9, roughness: 0.2 })), 0, 0.5, 0));
       kunai.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 8), phys(0x222222)), 0, 0.08, 0)); kunai.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 16), phys(0x9aa1a8, { metalness: 0.9 })), 0, -0.14, 0));
-      const kh = grip(armR, 1, mark(kunai), { up: 1.1, out: 0.45 }); parts.push([armR, kh]);
+      const kh = grip(armR, 1, mark(kunai), { up: 1.1, out: 0.45 }); parts.push([armR, kh.userData.twirl]);
       b.extra = { kunai, hand: kh };
       return () => parts.forEach(([p, o]) => p.remove(o));
     },
@@ -180,7 +181,7 @@ export const SKINS = [
         const iris = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), new THREE.MeshBasicMaterial({ color: 0x6B4A2B })); iris.position.set(x, 0, -0.01); goggles.add(iris);
         goggles.add(at(new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), new THREE.MeshBasicMaterial({ color: 0x050505 })), x, 0, 0));
       }
-      const strap = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.24, 0.18, 40, 1, true, 0.85, Math.PI * 2 - 1.7), phys(0x1a1a1a, { roughness: 0.9, side: THREE.DoubleSide })); strap.position.set(0, 0, -1.12); goggles.add(strap);
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.18, 40, 1, true, 0.85, Math.PI * 2 - 1.7), phys(0x1a1a1a, { roughness: 0.9, side: THREE.DoubleSide })); strap.position.set(0, 0, -1.12); goggles.add(strap);
       head.add(mark(goggles)); parts.push([head, goggles]); eyes.visible = false;
       const denim = phys(0x2F5DA8, { roughness: 0.85, clearcoat: 0 });
       const pants = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.02, 0.95, 40, 1, true), denim); pants.position.y = 0.47; bodyPivot.add(mark(pants)); parts.push([bodyPivot, pants]);
@@ -219,16 +220,17 @@ export function plug() {
   plugHead.add(new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.24, 0.34, 2, 0.06), phys(0x2a2a2a)));
   for (const x of [-0.06, 0.06]) plugHead.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 8).rotateX(Math.PI / 2), phys(0xC7CCD2, { metalness: 0.9 })), x, 0, 0.22));
   g.add(plugHead);
-  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 24).rotateX(Math.PI / 2), phys(0xdcdcdc)); socket.position.set(0, 0.62, -0.86); g.add(socket); // la prise dans son dos
-  const from = new THREE.Vector3(-1.5, 0.12, 0.35); const to = new THREE.Vector3(0, 0.62, -1.06);
+  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 24).rotateX(Math.PI / 2), phys(0xdcdcdc)); socket.rotation.y = Math.PI / 2; socket.position.set(-0.99, 0.45, -0.42); g.add(socket); // la prise sur son flanc gauche, derrière le bras
+  const from = new THREE.Vector3(-1.85, 0.12, 0.55); const to = new THREE.Vector3(-1.22, 0.45, -0.42);
   const setT = (k) => {
-    const p = from.clone().lerp(to, k); p.y = from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * 0.55; // la prise monte en arc
+    const ctrl = new THREE.Vector3(-2.3, 1.3, 0.1); const u = 1 - k;
+    const p = from.clone().multiplyScalar(u * u).add(ctrl.clone().multiplyScalar(2 * u * k)).add(to.clone().multiplyScalar(k * k)); // en arc, par l'arrière
     plugHead.position.copy(p);
     // elle se tourne vers le dos de Brio (axe +z de la prise = les broches) quand elle arrive
-    const dir = k < 1 ? new THREE.Vector3().subVectors(to, p).normalize() : new THREE.Vector3(0, 0, 1);
-    if (dir.lengthSq() > 0) plugHead.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), k > 0.85 ? new THREE.Vector3(0, 0, 1) : dir);
+    const dir = k < 1 ? new THREE.Vector3().subVectors(to, p).normalize() : new THREE.Vector3(1, 0, 0);
+    if (dir.lengthSq() > 0) plugHead.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), k > 0.8 ? new THREE.Vector3(1, 0, 0) : dir);
     const tail = p.clone().add(new THREE.Vector3(0, 0, -0.2).applyQuaternion(plugHead.quaternion));
-    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-2.15, 0.3, -0.2), new THREE.Vector3(-1.9, 0.05, 0.1), new THREE.Vector3((-1.9 + tail.x) / 2, 0.05, (0.1 + tail.z) / 2 - 0.3), new THREE.Vector3(tail.x, Math.max(0.05, tail.y - 0.25), tail.z - 0.05), tail]);
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-2.15, 0.3, -0.2), new THREE.Vector3(-1.9, 0.05, 0.1), new THREE.Vector3(Math.min(-1.5, (-1.9 + tail.x) / 2), 0.05, (0.1 + tail.z) / 2), new THREE.Vector3(tail.x, Math.max(0.05, tail.y - 0.25), tail.z - 0.05), tail]);
     cable.geometry.dispose(); cable.geometry = new THREE.TubeGeometry(curve, 60, 0.05, 8, false);
   };
   setT(0); g.userData.setT = setT;
