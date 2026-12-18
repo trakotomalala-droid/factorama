@@ -5,7 +5,7 @@
  *  - snapshot(mood)     : une image fixe (PNG) pour toutes les autres petites apparitions de Brio.
  * Animations : anime.js (timelines). Rendu : three.js, à 30 images/s au plus, arrêté quand l'onglet est caché.
  */
-import { animate, createTimeline } from 'animejs';
+import { animate, createTimeline, stagger } from 'animejs';
 import { THREE, buildBrio, buildScene, makeRenderer } from './model.js';
 
 export const MOOD_EYES = { neutre: 'round', accueil: 'happy', succes: 'star', erreur: 'x', attente: 'sleepy', notification: 'round', 'brief-oral': 'happy' };
@@ -38,7 +38,7 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   const b = buildBrio();
   scene.add(b.root);
   b.root.rotation.y = -0.3;
-  const { bodyPivot, body, head, eyes, eyeKinds, armL, armR, outfits, props } = b.parts;
+  const { bodyPivot, body, head, eyes, eyeKinds, armL, armR, outfits, props, dots } = b.parts;
 
   // Cadrage : Brio debout en bas du cadre, de la place au-dessus pour sauter.
   const frame = () => {
@@ -83,6 +83,47 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   const arms = (l, r, ms, ease = 'inOutSine') => [
     animate(armL.rotation, { z: l, duration: ms, ease }), animate(armR.rotation, { z: r, duration: ms, ease }),
   ];
+
+  /* ---------- v2.4 : l'écran vivant (grille de points, à la manière d'anime.js) ---------- */
+  const grid = [dots.n, dots.n];
+  const D = dots.list;
+  let fxCount = 0; // > 0 : un effet tourne, on dessine à pleine vitesse
+  const fxDone = (a) => { fxCount += 1; const end = () => { fxCount = Math.max(0, fxCount - 1); }; a.then?.(end); return a; };
+  const TINTS = { rouge: [1, 0.3, 0.28], bleu: [0.55, 0.85, 1], vert: [0.25, 1, 0.55], or: [1, 0.8, 0.3], rose: [1, 0.45, 0.65], blanc: [1, 1, 1] };
+  const tint = (name) => { const t = TINTS[name] || TINTS.rouge; dots.tint.r = t[0]; dots.tint.g = t[1]; dots.tint.b = t[2]; };
+  const FX = {
+    /** Une onde qui part du centre (ou d'un point) : changement d'expression, notification. */
+    ripple: (color = 'rouge', from = 'center', power = 1) => { tint(color); return fxDone(animate(D, { v: [0, power, 0], duration: 900, ease: 'outQuad', delay: stagger(26, { grid, from }) })); },
+    /** Une vague de gauche à droite qui ondule : quand il parle. */
+    talk: (ms = 2200) => { tint('blanc'); const loops = Math.max(1, Math.round(ms / 700)); return fxDone(animate(D, { v: [0, 0.55, 0], duration: 700, ease: 'inOutSine', loop: loops - 1, delay: stagger([0, 420], { grid, from: 'first', axis: 'x' }) })); },
+    /** Une ligne de balayage qui monte et descend : recherche. */
+    scan: () => { tint('bleu'); return fxDone(animate(D, { v: [0, 0.9, 0], duration: 600, ease: 'inOutSine', delay: stagger(55, { grid, from: 'first', axis: 'y' }) })); },
+    /** Toute la grille clignote en rouge : alerte. */
+    alarm: (times = 6) => { tint('rouge'); return fxDone(animate(D, { v: [0, 1.2, 0], duration: 420, loop: times - 1, ease: 'inOutQuad', delay: stagger(8, { grid, from: 'center' }) })); },
+    /** Le remplissage du bas vers le haut : recharge. */
+    fill: (ms = 3000) => { tint('vert'); return fxDone(animate(D, { v: [0, 0.8], duration: 500, ease: 'outQuad', delay: stagger(ms / dots.n, { grid, from: 'last', axis: 'y' }) })); },
+    clear: (ms = 500) => fxDone(animate(D, { v: 0, duration: ms, ease: 'outQuad', delay: stagger(6, { grid, from: 'random' }) })),
+    /** Un égaliseur qui bat la mesure : musique. */
+    eq: (beats = 10) => { tint('rose'); const tl = createTimeline({ defaults: { ease: 'outQuad' } }); for (let i = 0; i < beats; i++) { const h = Array.from({ length: dots.n }, () => Math.random()); tl.add(D, { v: (d) => ((dots.n - 1 - d.r) / dots.n < h[d.c] ? 0.75 : 0), duration: 260 }); } tl.add(D, { v: 0, duration: 300 }); return fxDone(tl); },
+    /** Des étincelles au hasard : quand il est content. */
+    sparkle: (color = 'or') => { tint(color); const pick = D.filter((d) => d.inside && Math.random() < 0.28); return fxDone(animate(pick, { v: [0, 1.1, 0], duration: 700, delay: stagger(14, { from: 'random' }) })); },
+    /** Un cœur dessiné en points. */
+    heart: () => { tint('rose'); return fxDone(animate(D, { v: (d) => { const x = d.x / 0.75; const y = d.y / 0.75 - 0.1; return (x * x + y * y - 0.3) ** 3 - x * x * y * y * y < 0 ? 1 : 0; }, duration: 500, ease: 'outBack(2)', delay: stagger(10, { grid, from: 'center' }) })); },
+  };
+  // Les yeux ne changent plus d'un coup : ils s'écrasent et rebondissent, et l'écran fait une onde.
+  const rawEyes = b.setEyes;
+  b.setEyes = (k) => {
+    if (k === b.eyeKind) return;
+    rawEyes(k);
+    if (disposed || asleep) return;
+    animate(eyes.scale, { x: [1.35, 1], y: [0.15, 1], duration: 620, ease: 'outElastic(1, .45)' });
+    if (k !== 'closed' && k !== 'sleepy') FX.ripple(k === 'heart' ? 'rose' : k === 'x' || k === 'angry' ? 'rouge' : k === 'star' ? 'or' : 'bleu', 'center', 0.7);
+  };
+
+  // Gestes tenus (recherche, tortillement pendant qu'on le déplace) : ils durent jusqu'à release().
+  let held = null;
+  const holding = (name) => held === name && !disposed;
+  const emit = (name) => { try { window.dispatchEvent(new CustomEvent('factorama:brio-geste', { detail: { name } })); } catch { /* rien */ } };
 
   /* ---------- Les gestes ---------- */
   const M = {
@@ -236,6 +277,129 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     .add(head.position, { y: 2.75, duration: 600, ease: 'outElastic(1, .5)' })
     .add(eyes.scale, { x: 1, y: 1, duration: 400 }, '<<'));
 
+  /* ---------- v2.4 : nouveaux gestes ---------- */
+  // Il lévite, une loupe à l'écran, tant qu'on tape une recherche.
+  M.search = async () => {
+    b.setEyes('loupe');
+    animate(bodyPivot.position, { y: 0.9, duration: 600, ease: 'outBack(1.6)' });
+    arms(-1.1, 1.1, 500, 'outBack(2)');
+    const float = animate(bodyPivot.position, { y: [0.9, 1.15], duration: 900, loop: true, alternate: true, ease: 'inOutSine' });
+    const sway = animate(b.root.rotation, { z: [-0.06, 0.06], duration: 1300, loop: true, alternate: true, ease: 'inOutSine' });
+    const look = animate(eyes.position, { x: [-0.12, 0.12], duration: 700, loop: true, alternate: true, ease: 'inOutSine' });
+    while (holding('search')) { FX.scan(); await wait(1100); }
+    float.pause(); sway.pause(); look.pause();
+    animate(eyes.position, { x: 0, duration: 300 }); animate(b.root.rotation, { z: 0, duration: 400 });
+    b.setEyes('star'); FX.sparkle('bleu');
+    await done(createTimeline().add(bodyPivot.position, { y: 0, duration: 380, ease: 'inQuad' })
+      .add(bodyPivot.scale, { y: 0.86, x: 1.08, z: 1.08, duration: 110 }).add(bodyPivot.scale, { y: 1, x: 1, z: 1, duration: 480, ease: 'outElastic(1, .5)' }));
+  };
+  // On le déplace : il se tortille, les bras en l'air, tant qu'on le tient.
+  M.wriggle = async () => {
+    b.setEyes('squint');
+    const t1 = animate(bodyPivot.rotation, { z: [-0.22, 0.22], duration: 160, loop: true, alternate: true, ease: 'inOutSine' });
+    const t2 = animate(armL.rotation, { z: [-2.6, -1.6], duration: 140, loop: true, alternate: true });
+    const t3 = animate(armR.rotation, { z: [1.6, 2.6], duration: 150, loop: true, alternate: true });
+    const t4 = animate(bodyPivot.scale, { y: [0.95, 1.08], x: [1.04, 0.96], duration: 180, loop: true, alternate: true });
+    let n = 0; while (holding('wriggle')) { if (n++ % 6 === 5) FX.ripple('rouge', 'random', 0.6); await wait(200); }
+    [t1, t2, t3, t4].forEach((t) => t.pause());
+    b.setEyes('spiral'); await M.wiggle(); await wait(500);
+  };
+  // Il somnole : la tête tombe… et il la remet en place d'un coup.
+  M.doze = async () => {
+    for (let i = 0; i < 3; i++) {
+      b.setEyes('sleepy');
+      await done(createTimeline().add(head.rotation, { x: 0.45, z: 0.1, duration: 1500 + i * 300, ease: 'inQuad' }).add(head.position, { y: 2.55, duration: 1500, ease: 'inQuad' }, '<<').add(armL.rotation, { z: -0.12, duration: 1500 }, '<<').add(armR.rotation, { z: 0.12, duration: 1500 }, '<<'));
+      if (i === 2) { b.setEyes('closed'); await wait(1600); }
+      emit('sursaut'); b.setEyes('big'); FX.ripple('blanc', 'center', 1);
+      await done(createTimeline().add(head.rotation, { x: -0.15, z: 0, duration: 160, ease: 'outBack(3)' }).add(head.position, { y: 2.95, duration: 160, ease: 'outBack(3)' }, '<<')
+        .add(head.rotation, { x: 0, duration: 500, ease: 'outElastic(1, .5)' }).add(head.position, { y: 2.75, duration: 500, ease: 'outElastic(1, .5)' }, '<<'));
+      await M.shake(); await wait(700);
+    }
+  };
+  // Panique : un brief urgent ! Le gyrophare sort de sa tête et tourne.
+  M.panic = async (ms = 5200) => {
+    const hat = b.outfit; if (hat && hat !== 'echarpe' && hat !== 'lunettes') b.setOutfit(''); // le gyrophare sort de la tête : on retire le chapeau
+    b.setProp('gyro', true); b.setEyes('big');
+    const g = props.gyro; g.scale.setScalar(0.01); g.position.y = 0.6;
+    animate(g.scale, { x: 1, y: 1, z: 1, duration: 500, ease: 'outBack(2.5)' }); animate(g.position, { y: 1.0, duration: 500, ease: 'outBack(2)' });
+    const spin = animate(g.userData.beam.rotation, { y: [0, Math.PI * 2], duration: 700, loop: true, ease: 'linear' });
+    const glow = animate(g.userData.dome, { emissiveIntensity: [0.4, 2.2], duration: 350, loop: true, alternate: true });
+    FX.alarm(Math.round(ms / 420));
+    const hop = createTimeline({ defaults: { duration: 130, ease: 'inOutSine' } });
+    for (let i = 0; i < Math.round(ms / 260); i++) hop.add(bodyPivot.position, { x: i % 2 ? 0.25 : -0.25, y: [0, 0.3, 0] }).add(armL.rotation, { z: i % 2 ? -2.7 : -1.8 }, '<<').add(armR.rotation, { z: i % 2 ? 1.8 : 2.7 }, '<<').add(head.rotation, { z: i % 2 ? 0.12 : -0.12 }, '<<');
+    await done(hop);
+    spin.pause(); glow.pause();
+    await done(createTimeline().add(g.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 300, ease: 'inBack(2)' }));
+    b.setProp('gyro', false); g.scale.setScalar(1); if (hat) b.setOutfit(hat);
+  };
+  // Des lasers pour se détendre : pew pew !
+  M.laser = async () => {
+    b.setEyes('angry');
+    await done(createTimeline().add(bodyPivot.scale, { y: 0.9, x: 1.05, z: 1.05, duration: 250 }).add(extra, { hy: 0.5, hx: -0.15, duration: 300 }, '<<'));
+    for (let i = 0; i < 4; i++) {
+      const L = props.laser; L.rotation.set(-0.25 - Math.random() * 0.4, 0.5 + Math.random() * 0.8, 0);
+      b.setProp('laser', true); L.scale.set(1, 1, 0.05); emit('pew'); FX.ripple('rouge', 'center', 1.2);
+      await done(createTimeline().add(L.scale, { z: 1, duration: 120, ease: 'outQuad' }).add(bodyPivot.position, { z: -0.15, duration: 80 }, '<<').add(bodyPivot.position, { z: 0, duration: 200 }));
+      await wait(140); b.setProp('laser', false); await wait(260);
+    }
+    b.setEyes('happy'); FX.sparkle('or'); await M.bounce();
+  };
+  // Il parle et fait des têtes : fier, marrant, bizarre…
+  M.talk = async (faces = ['happy', 'wink', 'big', 'squint', 'cyclope', 'heart']) => {
+    FX.talk(faces.length * 650);
+    for (const f of faces) {
+      b.setEyes(f); emit('blabla');
+      if (f === 'cyclope') { const [iris, pup] = eyeKinds.cyclope.userData.iris; animate([iris.position, pup.position], { x: [-0.1, 0.1, 0], duration: 600, ease: 'inOutSine' }); }
+      await done(createTimeline({ defaults: { ease: 'inOutSine' } }).add(head.rotation, { z: (Math.random() - 0.5) * 0.35, duration: 260 }).add(bodyPivot.position, { y: [0, 0.18, 0], duration: 300 }, '<<').add(armR.rotation, { z: 0.6 + Math.random() * 1.4, duration: 300 }, '<<').add(extra, { hy: 0, duration: 350 }));
+    }
+    b.setEyes('happy');
+  };
+  // Midi et demi : il mange (et il en met partout).
+  M.eat = async () => {
+    b.setEyes('happy');
+    for (let i = 0; i < 4; i++) { emit('miam'); await done(createTimeline({ defaults: { ease: 'inOutSine' } }).add(armR.rotation, { z: 0.8, x: -1.4, duration: 260 }).add(extra, { hx: 0.1, duration: 200 }, '<<').add(armR.rotation, { z: 0.4, x: -0.6, duration: 260 }).add(bodyPivot.scale, { y: [1, 1.05, 1], duration: 300 }, '<<')); }
+    b.setEyes('heart'); FX.heart(); await M.bounce(); await wait(800); FX.clear();
+  };
+  // Atchoum !
+  M.sneeze = async () => {
+    b.setEyes('squint');
+    await done(createTimeline().add(extra, { hx: -0.3, duration: 400 }).add(extra, { hx: -0.4, duration: 300 }).add(bodyPivot.scale, { y: 1.06, duration: 600 }, '<<'));
+    emit('atchoum'); FX.ripple('blanc', 'center', 1.3);
+    await done(createTimeline().add(extra, { hx: 0.45, duration: 110, ease: 'outQuad' }).add(bodyPivot.position, { z: 0.3, y: 0.2, duration: 110 }, '<<').add(bodyPivot.scale, { y: 0.9, duration: 110 }, '<<')
+      .add(extra, { hx: 0, duration: 500, ease: 'outElastic(1, .5)' }).add(bodyPivot.position, { z: 0, y: 0, duration: 500, ease: 'outElastic(1, .5)' }, '<<').add(bodyPivot.scale, { y: 1, duration: 500, ease: 'outElastic(1, .5)' }, '<<'));
+    b.setEyes('spiral'); await wait(900);
+  };
+  // Il s'étire (pause après 3 h de travail).
+  M.stretch = async () => {
+    b.setEyes('closed');
+    await done(createTimeline({ defaults: { ease: 'inOutSine' } }).add(armL.rotation, { z: -3.0, duration: 800 }).add(armR.rotation, { z: 3.0, duration: 800 }, '<<').add(bodyPivot.scale, { y: 1.12, x: 0.94, z: 0.94, duration: 800 }, '<<')
+      .add(bodyPivot.rotation, { z: 0.2, duration: 700 }).add(bodyPivot.rotation, { z: -0.2, duration: 900 }).add(bodyPivot.rotation, { z: 0, duration: 600 })
+      .add(bodyPivot.scale, { y: 1, x: 1, z: 1, duration: 500, ease: 'outElastic(1, .5)' }));
+    b.setEyes('happy'); FX.sparkle('vert');
+  };
+  // Il réfléchit à un coup d'échecs, la main au menton.
+  M.think = async () => {
+    b.setEyes('cyclope');
+    const [iris, pup] = eyeKinds.cyclope.userData.iris;
+    await done(createTimeline({ defaults: { ease: 'inOutSine' } }).add(armR.rotation, { z: 1.2, x: -1.6, duration: 400 }).add(head.rotation, { z: 0.15, duration: 400 }, '<<')
+      .add([iris.position, pup.position], { x: -0.1, y: 0.06, duration: 500 }).add([iris.position, pup.position], { x: 0.1, duration: 700 }).add([iris.position, pup.position], { x: 0, y: 0, duration: 400 }));
+    b.setEyes('star'); FX.sparkle('or');
+  };
+  // La recharge, en mieux : une batterie qui se remplit à l'écran.
+  M.charge = async () => {
+    b.setEyes('battery');
+    const bars = eyeKinds.battery.userData.bars; bars.forEach((x) => { x.visible = false; });
+    FX.fill(3000);
+    animate(bodyPivot.position, { x: [0, 0.03, -0.03, 0], duration: 160, loop: 18 });
+    for (let i = 0; i < bars.length; i++) { await wait(750); bars[i].visible = true; emit(`charge${i}`); animate(bars[i].scale, { y: [0.2, 1], duration: 300, ease: 'outBack(2)' }); }
+    await wait(400); FX.clear(); b.setEyes('star'); await M.jump();
+  };
+  // L'écran s'anime avec la musique (le casque est déjà dans « music »).
+  { const music = M.music; M.music = async () => { FX.eq(14); return music(); }; }
+  { const dance = M.dance; M.dance = async () => { FX.eq(8); return dance(); }; }
+  { const party = M.party; M.party = async () => { FX.sparkle('or'); return party(); }; }
+  { const msg = M.message; M.message = async () => { FX.talk(900); return msg(); }; }
+
   const IDLE = { 'idle-wave': 'wave', 'idle-jump': 'jump', 'idle-spin': 'spin', 'idle-look': 'look', 'idle-wiggle': 'wiggle' };
   const MOOD_MOVE = { accueil: 'wave', succes: 'jump', erreur: 'shake', notification: 'bounce', 'brief-oral': 'wave' };
 
@@ -258,7 +422,8 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     if (document.hidden) return;
     const t = (performance.now() - t0) / 1000;
     // Brio sur le bureau (calm) : au repos, 24 images par seconde suffisent et laissent la machine aux logiciels de création.
-    if (calm && !busy && performance.now() - moved > 1600 && t - last < 1 / 24) return;
+    if (calm && !busy && !fxCount && performance.now() - moved > 1600 && t - last < 1 / 24) return;
+    dots.update();
     last = t;
     // Il suit la souris seulement pendant qu'elle bouge, puis regarde de nouveau devant lui.
     const follow = !asleep && !busy && performance.now() - moved < 1600;
@@ -295,7 +460,11 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
       b.setOutfit(o);
       const g = outfits[o]; if (g) { g.scale.setScalar(0.01); animate(g.scale, { x: 1, y: 1, z: 1, duration: 700, ease: 'outElastic(1, .55)' }); }
     },
-    play(name, arg) { const k = IDLE[name] || name; if (M[k] && !asleep) run(() => M[k](arg)); },
+    play(name, arg) { const k = IDLE[name] || name; if (M[k] && !asleep) { emit(k); run(() => M[k](arg)); } },
+    /** Un geste qui dure tant qu'on ne le relâche pas (search, wriggle). */
+    hold(name) { if (held === name || !M[name]) return; held = name; if (asleep) { asleep = false; b.setEyes('round'); } emit(name); run(() => M[name]()); },
+    release(name) { if (!name || held === name) held = null; },
+    fx(name, ...a) { FX[name]?.(...a); },
     get busy() { return busy > 0; },
     poke() { run(M.surprise); },
     dispose() {
@@ -317,7 +486,7 @@ export function createFace(canvas, { tilt = 46, aspect = 391 / 330 } = {}) {
   const b = buildBrio({ square: true });
   const { head, bodyPivot, eyes } = b.parts;
   bodyPivot.remove(head); scene.add(head); head.position.set(0, 0, 0);
-  eyes.visible = false; // les yeux sont dessinés par la page, derrière les tuiles
+  eyes.visible = false; b.parts.dots.mesh.visible = false; // les yeux sont dessinés par la page, derrière les tuiles
   head.rotation.z = THREE.MathUtils.degToRad(45 - tilt);
   // Le trou du cadre rouge fait 2,1 de diagonale : il doit couvrir 47,5 % × √2 de la largeur.
   const W = 2.1 / (0.475 * Math.SQRT2); const H = W / aspect;

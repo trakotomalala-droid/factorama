@@ -2,7 +2,7 @@
 // Illustrator, InDesign ou Photoshop. Elle affiche la page /?compagnon du serveur FACTORAMA du bureau
 // dans une fenêtre transparente, et ouvre FACTORAMA dans sa propre fenêtre quand on clique sur une notification.
 // Rien ne sort du bureau : l'application ne parle qu'au serveur FACTORAMA dont on lui donne l'adresse.
-const { app, BrowserWindow, ipcMain, Menu, Tray, screen, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, screen, shell, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -13,7 +13,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 /* ---------- Réglages (adresse du serveur, position de Brio) ---------- */
 const CONF = () => path.join(app.getPath('userData'), 'brio.json');
-let conf = { server: '', pos: null, demarrage: true };
+let conf = { server: '', pos: null, layout: { h: 'gauche', v: 'bas' }, demarrage: true };
 try { conf = { ...conf, ...JSON.parse(fs.readFileSync(CONF(), 'utf8')) }; } catch { /* premier lancement */ }
 const save = () => { try { fs.writeFileSync(CONF(), JSON.stringify(conf, null, 2)); } catch { /* disque plein ? tant pis */ } };
 const origin = () => { try { return new URL(conf.server).origin; } catch { return null; } };
@@ -21,22 +21,39 @@ const origin = () => { try { return new URL(conf.server).origin; } catch { retur
 let brio = null; let factorama = null; let reglages = null; let tray = null;
 
 /* ---------- La fenêtre de Brio ---------- */
+// Dans sa fenêtre, Brio occupe une case de 200 × 230 px : en bas à gauche, ou dans un autre coin selon sa place à l'écran.
+const BOX = { w: 200, h: 230 };
+const centreBrio = (l) => ({ x: l.h === 'droite' ? W - BOX.w / 2 : BOX.w / 2, y: l.v === 'haut' ? BOX.h / 2 : H - BOX.h / 2 });
 function coinBasGauche(display = screen.getPrimaryDisplay()) {
   const a = display.workArea;
-  return { x: a.x + MARGIN, y: a.y + a.height - H - MARGIN };
+  return { x: a.x + MARGIN - 40, y: a.y + a.height - H + 10 };
 }
-/** Garde Brio dans l'écran (après un changement d'écran ou de résolution). */
-function dansEcran(p) {
-  const d = screen.getDisplayNearestPoint({ x: p.x + 100, y: p.y + H - 100 });
+/** Garde Brio (pas la fenêtre) dans l'écran. */
+function dansEcran(p, l = conf.layout) {
+  const c = centreBrio(l);
+  const d = screen.getDisplayNearestPoint({ x: Math.round(p.x + c.x), y: Math.round(p.y + c.y) });
   const a = d.workArea;
   return {
-    x: Math.round(Math.min(Math.max(p.x, a.x - 40), a.x + a.width - 200)),
-    y: Math.round(Math.min(Math.max(p.y, a.y - H + 240), a.y + a.height - H)),
+    x: Math.round(Math.min(Math.max(p.x, a.x - c.x + 60), a.x + a.width - c.x - 60)),
+    y: Math.round(Math.min(Math.max(p.y, a.y - c.y + 80), a.y + a.height - c.y + 95)),
   };
+}
+/** Après un déplacement : de quel côté de l'écran est Brio ? Ses bulles partent du côté où il y a de la place. */
+function replacer() {
+  if (!brio) return;
+  const [x, y] = brio.getPosition(); const c = centreBrio(conf.layout);
+  const pt = { x: x + c.x, y: y + c.y };
+  const a = screen.getDisplayNearestPoint({ x: Math.round(pt.x), y: Math.round(pt.y) }).workArea;
+  const l = { h: pt.x > a.x + a.width / 2 ? 'droite' : 'gauche', v: pt.y < a.y + 360 ? 'haut' : 'bas' };
+  const c2 = centreBrio(l);
+  const p = dansEcran({ x: pt.x - c2.x, y: pt.y - c2.y }, l);
+  conf.layout = l; conf.pos = p; save();
+  brio.setPosition(p.x, p.y);
+  brio.webContents.send('brio:layout', l);
 }
 
 function creerBrio() {
-  const p = dansEcran(conf.pos || coinBasGauche());
+  const p = conf.pos ? dansEcran(conf.pos) : coinBasGauche();
   brio = new BrowserWindow({
     x: p.x, y: p.y, width: W, height: H,
     transparent: true, frame: false, resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false,
@@ -53,6 +70,7 @@ function creerBrio() {
   brio.setIgnoreMouseEvents(true, { forward: true }); // les clics traversent, sauf sur Brio et ses bulles
   brio.loadURL(`${conf.server}/?compagnon`);
   brio.once('ready-to-show', () => brio.showInactive());
+  brio.webContents.on('did-finish-load', () => brio?.webContents.send('brio:layout', conf.layout));
   brio.webContents.on('did-fail-load', (_e, code) => { if (code !== -3) setTimeout(() => brio?.reload(), 10000); });
   garder(brio.webContents);
   brio.on('closed', () => { brio = null; });
@@ -72,7 +90,7 @@ function ouvrirFactorama(hash = '') {
     width: Math.min(1440, d.width - 60), height: Math.min(940, d.height - 40), minWidth: 900, minHeight: 600,
     title: 'FACTORAMA', backgroundColor: '#F6F1F2', show: false,
     icon: path.join(__dirname, 'icone.png'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload-factorama.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   factorama.loadURL(url);
   factorama.once('ready-to-show', () => { factorama.show(); factorama.focus(); app.focus?.({ steal: true }); });
@@ -111,8 +129,14 @@ function menu() {
   return Menu.buildFromTemplate([
     { label: 'Ouvrir FACTORAMA', click: () => ouvrirFactorama('') },
     { label: 'Mes notifications', click: () => ouvrirFactorama('#ouvrir=notifs') },
+    { label: 'Messages', click: () => ouvrirFactorama('#ouvrir=chat') },
     { type: 'separator' },
-    { label: 'Ramener Brio en bas à gauche', click: () => { conf.pos = null; save(); const p = coinBasGauche(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); brio?.setPosition(p.x, p.y); } },
+    { label: 'Un coup d’échecs avec Brio', click: () => brio?.webContents.send('brio:action', 'echecs') },
+    { label: 'Pong contre Brio', click: () => ouvrirFactorama('#ouvrir=pong') },
+    { label: 'Un petit numéro, Brio !', click: () => brio?.webContents.send('brio:action', 'numero') },
+    { label: 'Fais un tour de l’écran', click: () => brio?.webContents.send('brio:action', 'vol') },
+    { type: 'separator' },
+    { label: 'Ramener Brio en bas à gauche', click: () => { conf.pos = null; conf.layout = { h: 'gauche', v: 'bas' }; save(); const p = coinBasGauche(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); brio?.setPosition(p.x, p.y); brio?.webContents.send('brio:layout', conf.layout); } },
     { label: brio?.isVisible() ? 'Cacher Brio' : 'Montrer Brio', click: () => { if (brio?.isVisible()) brio.hide(); else brio?.showInactive(); } },
     { label: 'Lancer Brio au démarrage de l’ordinateur', type: 'checkbox', checked: conf.demarrage, click: (i) => { conf.demarrage = i.checked; save(); demarrage(); } },
     { label: 'Adresse du serveur FACTORAMA…', click: ouvrirReglages },
@@ -133,11 +157,36 @@ ipcMain.on('brio:deplacer', (e, dx, dy) => {
   const [x, y] = brio.getPosition();
   brio.setPosition(Math.round(x + Number(dx || 0)), Math.round(y + Number(dy || 0)));
 });
-ipcMain.on('brio:fin-deplacement', (e) => {
-  if (!deBrio(e)) return;
-  const [x, y] = brio.getPosition(); const p = dansEcran({ x, y });
-  brio.setPosition(p.x, p.y); conf.pos = p; save();
+ipcMain.on('brio:fin-deplacement', (e) => { if (deBrio(e)) replacer(); });
+// Le vol : la fenêtre fait un tour de l'écran (courbe douce) et revient à sa place.
+let enVol = false;
+ipcMain.handle('brio:voler', async (e, ms) => {
+  if (!deBrio(e) || enVol) return false;
+  enVol = true;
+  const [x0, y0] = brio.getPosition(); const a = screen.getDisplayNearestPoint({ x: x0 + 100, y: y0 + H - 100 }).workArea;
+  const dir = conf.layout.h === 'droite' ? -1 : 1; const up = conf.layout.v === 'haut' ? 1 : -1;
+  const pts = [[x0, y0], [x0 + dir * a.width * 0.25, y0 + up * a.height * 0.35], [x0 + dir * a.width * 0.5, y0 + up * a.height * 0.15], [x0 + dir * a.width * 0.3, y0 + up * a.height * 0.05], [x0, y0]];
+  const dur = Math.min(6000, Math.max(1500, Number(ms) || 3600)); const t0 = Date.now();
+  // Catmull-Rom : une trajectoire ronde qui passe par chaque point.
+  const cr = (p0, p1, p2, p3, t) => 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  await new Promise((res) => {
+    const iv = setInterval(() => {
+      if (!brio) { clearInterval(iv); res(); return; }
+      let k = Math.min(1, (Date.now() - t0) / dur); k = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      const seg = Math.min(pts.length - 2, Math.floor(k * (pts.length - 1))); const t = k * (pts.length - 1) - seg;
+      const P = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+      const nx = cr(P(seg - 1)[0], P(seg)[0], P(seg + 1)[0], P(seg + 2)[0], t); const ny = cr(P(seg - 1)[1], P(seg)[1], P(seg + 1)[1], P(seg + 2)[1], t);
+      brio.setPosition(Math.round(nx), Math.round(ny));
+      if (k >= 1) { clearInterval(iv); brio.setPosition(x0, y0); res(); }
+    }, 16);
+  });
+  enVol = false;
+  return true;
 });
+// Personne devant l'ordinateur ? (pour que Brio somnole)
+setInterval(() => { try { brio?.webContents.send('brio:inactif', powerMonitor.getSystemIdleTime()); } catch { /* rien */ } }, 5000);
+// Une recherche tapée dans la fenêtre FACTORAMA : Brio lévite.
+ipcMain.on('factorama:recherche', (e, on) => { if (factorama && e.sender === factorama.webContents) brio?.webContents.send('brio:recherche', !!on); });
 ipcMain.on('brio:ouvrir', (e, hash) => {
   if (!deBrio(e)) return;
   const h = String(hash || '');

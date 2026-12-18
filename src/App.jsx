@@ -17,7 +17,7 @@ import ComDashboard from './views/ComDashboard.jsx';
 import NewBrief from './views/NewBrief.jsx';
 import Une from './views/Une.jsx';
 import { BirthdayParty } from './components/Social.jsx';
-import PongHub from './components/Pong.jsx';
+import PongHub, { play } from './components/Pong.jsx';
 import Clients from './views/Clients.jsx';
 import CreaBoard from './views/CreaBoard.jsx';
 import Folders from './views/Folders.jsx';
@@ -29,6 +29,7 @@ import Pilotage from './views/Pilotage.jsx';
 import AllBriefs from './views/AllBriefs.jsx';
 import MonthlyReport from './views/MonthlyReport.jsx';
 import { BrioStill, setBrio3D } from './components/Brio3D.jsx';
+import { setBrioSound } from './lib/brioSound.js';
 import Studio from './views/Studio.jsx';
 import Accounts from './views/Accounts.jsx';
 
@@ -127,6 +128,7 @@ export default function App() {
     r.dataset.logo = prefs.logo === 'blanc' ? 'blanc' : 'rouge';
   }, [prefs.accent, prefs.logo]);
   useEffect(() => { setBrio3D(prefs.brio3d !== false); }, [prefs.brio3d]);
+  useEffect(() => { setBrioSound(prefs.sounds !== false); }, [prefs.sounds]);
 
   // Nouvelle notification reçue : Brio réagit, petit son si activé.
   const seen = useRef(null);
@@ -191,7 +193,15 @@ export default function App() {
       if (!m) return;
       history.replaceState(null, '', window.location.pathname + window.location.search);
       const c = ctxRef.current;
-      if (m[1] === 'ouvrir') { if (m[2] === 'notifs') setShowNotifs(true); else c.go(m[2]); return; }
+      if (m[1] === 'ouvrir') {
+        const v = m[2];
+        if (v === 'notifs') setShowNotifs(true);
+        else if (v === 'pong') play({ mode: 'solo' });
+        else if (v.startsWith('chat:')) c.go('chat', { channel: v.slice(5) });
+        else if (v.startsWith('brief:')) c.open(Number(v.slice(6)));
+        else c.go(v);
+        return;
+      }
       const n = c.data.notifications.find((x) => x.id === m[2]);
       if (n) openNotif(n, c); else setShowNotifs(true);
     };

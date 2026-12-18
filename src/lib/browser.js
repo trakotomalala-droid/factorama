@@ -1,4 +1,5 @@
 // Petits outils du navigateur (téléchargement, copie, son).
+import { signature } from './brioSound.js';
 
 export function download(filename, content, mime = 'text/csv;charset=utf-8') {
   const blob = content instanceof Blob ? content : new Blob([mime.startsWith('text/csv') ? '﻿' + content : content], { type: mime });
@@ -35,6 +36,7 @@ function tone(a, { f, f2, at = 0, len = 0.2, type = 'sine', vol = 0.12 }) {
  * pong / wall / score / win / lose : le jeu de Pong.
  */
 export function ding(kind = 'soft') {
+  if (kind === 'brio' || kind === 'urgent') { signature(); if (kind === 'brio') return; }
   try {
     const a = audio();
     const seq = {

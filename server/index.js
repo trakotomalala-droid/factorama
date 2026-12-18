@@ -191,12 +191,30 @@ route('POST', '/api/logout', (req, res) => {
 }, { public: true });
 
 route('GET', '/api/bootstrap', (req, res, { user }) => bootstrap(user));
-/** Brio sur le bureau (application compagnon) : juste le nécessaire, les notifications non lues. */
+/** Brio sur le bureau (application compagnon) : les notifications et les messages non lus, comptés comme dans FACTORAMA. */
 route('GET', '/api/compagnon', (req, res, { user }) => {
   const prefs = safeJson(user.prefs, {});
+  const notifications = all(`SELECT n.id, n.brief_id, n.kind, n.body, n.link, n.created_at, b.priority, b.project_name
+    FROM notifications n LEFT JOIN briefs b ON b.id = n.brief_id WHERE n.user_id = ? AND n.read = 0 ORDER BY n.created_at DESC LIMIT 80`, user.id)
+    .map((n) => ({ ...n, urgent: n.priority === 'urgente' && ['new_brief', 'dispatch', 'loop', 'task_new'].includes(n.kind) }));
+  // Les messages non lus, par canal (mêmes règles que l'application : pas les miens, pas les messages système, pas les fils de brief).
+  const reads = Object.fromEntries(all('SELECT channel, last_read_at FROM channel_reads WHERE user_id = ?', user.id).map((r) => [r.channel, r.last_read_at]));
+  const since = new Date(Date.now() - 120 * 864e5).toISOString();
+  const chats = {};
+  for (const m of all(`SELECT id, channel, author_id, body, gif, created_at FROM messages WHERE created_at >= ? AND author_id != ? AND kind != 'system'
+    AND channel NOT LIKE 'brief:%' AND (channel NOT LIKE 'dm:%' OR channel LIKE ? OR channel LIKE ?) ORDER BY created_at`, since, user.id, `dm:${user.id}:%`, `dm:%:${user.id}`)) {
+    if (m.created_at <= (reads[m.channel] || user.created_at || '')) continue;
+    const c = chats[m.channel] || (chats[m.channel] = { channel: m.channel, count: 0 });
+    c.count += 1; c.last = { id: m.id, author: userName(m.author_id), body: m.gif ? 'un GIF' : String(m.body || '').slice(0, 140), created_at: m.created_at };
+  }
+  const chatList = Object.values(chats).map((c) => ({
+    ...c, label: c.channel.startsWith('dm:') ? userName(c.channel.split(':').slice(1).find((x) => x !== user.id)) || 'Message privé' : `#${{ general: 'général', crea: 'studio-créa', commerciaux: 'commerciaux' }[c.channel] || c.channel}`,
+  }));
   return {
-    me: { id: user.id, full_name: user.full_name, role: user.role, sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false },
-    notifications: all('SELECT id, brief_id, kind, body, link, created_at FROM notifications WHERE user_id = ? AND read = 0 ORDER BY created_at DESC LIMIT 30', user.id),
+    me: { id: user.id, full_name: user.full_name, role: user.role, birth_date: user.birth_date || '', sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false, gags: prefs.brio_gags !== false },
+    notifications, chats: chatList,
+    total: notifications.length + chatList.reduce((a, c) => a + c.count, 0),
+    hours: workHours(),
   };
 });
 
@@ -633,6 +651,7 @@ route('POST', '/api/channels/read', async (req, res, { user }) => {
   // Lu jusqu'au dernier message du canal (même si une horloge de poste est en avance).
   const lastMsg = one('SELECT MAX(created_at) AS t FROM messages WHERE channel = ?', String(b.channel))?.t || '';
   run('INSERT INTO channel_reads (user_id, channel, last_read_at) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at', user.id, String(b.channel), lastMsg > nowIso() ? lastMsg : nowIso());
+  sendTo([user.id], 'lu', {}); // Brio sur le bureau met son compteur à jour
   return { ok: true, silent: true };
 });
 

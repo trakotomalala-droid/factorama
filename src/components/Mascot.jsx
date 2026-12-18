@@ -8,6 +8,7 @@ import { Avatar, Icon } from './ui.jsx';
 import { play } from './Pong.jsx';
 import { BrioHead, DiamondGrid } from './BrioFace.jsx';
 import BrioOverlay, { gagMs, gagText, makeBag } from './BrioGags.jsx';
+import BrioChess, { randomPuzzle } from './BrioChess.jsx';
 import BrioLive from './BrioLive.jsx';
 import { BrioLive3D, useBrio3D } from './Brio3D.jsx';
 import { createTimeline } from 'animejs';
@@ -236,7 +237,17 @@ export default function Mascot({ view, event, shift }) {
   const [gag, setGag] = useState('');
   const bag = useRef(makeBag());
   const gagTimer = useRef();
-  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); ctl.current?.play(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
+  const [gagLine, setGagLine] = useState('');
+  const playGag = (g, ms) => { clearTimeout(gagTimer.current); setGag(g); setGagLine(gagText(g)); ctl.current?.play(g); gagTimer.current = setTimeout(() => setGag(''), ms || gagMs(g)); };
+  // v2.4 : une partie d'échecs proposée de temps en temps (mat en un coup).
+  const [chess, setChess] = useState(null); // null | { ask: true } | { puzzle }
+  // v2.4 : il lévite avec une loupe pendant une recherche.
+  useEffect(() => {
+    const on = () => { activity.current = Date.now(); setAsleep(false); ctl.current?.hold('search'); };
+    const off = () => ctl.current?.release('search');
+    window.addEventListener('factorama:recherche-on', on); window.addEventListener('factorama:recherche-off', off);
+    return () => { window.removeEventListener('factorama:recherche-on', on); window.removeEventListener('factorama:recherche-off', off); };
+  }, []);
   const [outfit, setOutfit] = useState(() => brioOutfit(me));
   useEffect(() => { const t = setInterval(() => setOutfit(brioOutfit(me)), 10 * 60e3); return () => clearInterval(t); }, [me]);
   // Les conseils de Brio (bon appétit, pause, verre d'eau…) arrivent par un événement.
@@ -245,7 +256,7 @@ export default function Mascot({ view, event, shift }) {
       const { text, mood: m, gag: g } = e.detail || {};
       setAsleep(false); activity.current = Date.now();
       setMood(MOODS.includes(m) ? m : 'accueil'); setSay(text); setOpen(true); setPlay((p) => p + 1);
-      const map = { eat: 'coffee', stretch: 'dance', shiver: 'shiver', yawn: 'yawn', drink: 'drink', dance: 'dance' };
+      const map = { eat: 'eat', stretch: 'stretch', shiver: 'shiver', yawn: 'yawn', drink: 'drink', dance: 'dance' };
       if (g) playGag(map[g] || g, 5200);
       if (prefs.sounds !== false) ding('brio');
       clearTimeout(on.t); on.t = setTimeout(() => { setMood('neutre'); setOpen(false); setSay(null); }, 9000);
@@ -255,6 +266,14 @@ export default function Mascot({ view, event, shift }) {
   }, [prefs.sounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unread = data.notifications.filter((n) => !n.read).length;
+  // v2.4 : un brief urgent non lu ? Brio panique, gyrophare allumé (et recommence tant que ce n'est pas lu).
+  const urgent = data.notifications.find((n) => !n.read && ['new_brief', 'dispatch', 'loop', 'task_new'].includes(n.kind) && data.briefs.find((b) => b.id === n.brief_id)?.priority === 'urgente');
+  useEffect(() => {
+    if (!urgent) return undefined;
+    const go = () => { setAsleep(false); ctl.current?.play('panic'); };
+    const t0 = setTimeout(go, 600); const iv = setInterval(go, 40000);
+    return () => { clearTimeout(t0); clearInterval(iv); };
+  }, [urgent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => unreadCounts(data, me), [data, me]);
   const chatUnread = totalUnread(counts);
   const alert = unread + chatUnread > 0;
@@ -317,6 +336,7 @@ export default function Mascot({ view, event, shift }) {
     const tick = () => {
       if (Date.now() - activity.current > 3 * 60e3) setAsleep(true);
       else if (!document.hidden && prefs.brio_gags !== false && ctl.current && Math.random() < 0.12 && !document.querySelector('.mascot-bubble')) fly();
+      else if (!document.hidden && prefs.brio_gags !== false && ctl.current && Math.random() < 0.05 && !document.querySelector('.mascot-bubble')) { setChess({ ask: true }); ctl.current.play('think'); }
       else if (!document.hidden && prefs.brio_gags !== false && Math.random() < 0.45 && !document.querySelector('.mascot-bubble')) playGag(bag.current());
       else if (!document.hidden) { setIdle(IDLE[Math.floor(Math.random() * IDLE.length)]); setTimeout(() => setIdle(''), 1700); }
       t = setTimeout(tick, 16000 + Math.random() * 18000);
@@ -347,7 +367,7 @@ export default function Mascot({ view, event, shift }) {
         {news && alert && !open && <NewsBubble counts={counts} onClose={() => setNews(false)} />}
         {!news && !open && <BrioToasts toasts={toasts} dismiss={dismiss} />}
         {open && (
-          <div className={`mascot-bubble ${mood === 'erreur' ? 'err' : ''}`} role="status">
+          <div className={`mascot-bubble brio-says ${mood === 'erreur' ? 'err' : ''}`} role="status">
             <span className="who">{NAME}</span>
             <p>{say || tips[tipIdx % tips.length]}</p>
             {!say && (
@@ -359,7 +379,20 @@ export default function Mascot({ view, event, shift }) {
           </div>
         )}
         {asleep && !open && <span className="zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
-        {gag && !open && !asleep && gagText(gag) && <span className="gag-say" aria-hidden="true">{gagText(gag)}</span>}
+        {gag && !open && !asleep && gagLine && <span className="gag-say" aria-hidden="true">{gagLine}</span>}
+        {chess && !open && (
+          <div className="mascot-bubble brio-says chess-bubble" role="dialog" aria-label="Échecs avec Brio">
+            {chess.ask ? (<>
+              <p>Un petit coup d’échecs ? Mat en un coup, promis c’est rapide.</p>
+              <span className="row" style={{ gap: 6 }}>
+                <button type="button" className="cp-btn dark" onClick={() => { setChess({ puzzle: randomPuzzle() }); ctl.current?.play('think'); }}>Allez !</button>
+                <button type="button" className="cp-btn" onClick={() => setChess(null)}>Pas maintenant</button>
+              </span>
+            </>) : (
+              <BrioChess puzzle={chess.puzzle} onWin={() => ctl.current?.play('party')} onMiss={() => ctl.current?.play('shake')} onClose={() => setChess(null)} />
+            )}
+          </div>
+        )}
         <button
           type="button"
           className={`mascot-btn ${use3d ? 'b3d' : ''} ${gag ? '' : idle} ${asleep ? 'asleep' : ''} ${gag ? `gag gag-${gag}` : ''}`}
