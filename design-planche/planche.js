@@ -5,7 +5,8 @@
  */
 import { animate, createTimeline, stagger } from 'animejs';
 import { THREE, buildBrio, buildScene, makeRenderer } from '../src/brio3d/model.js';
-import { SKINS, cup, plug, plate, grip } from './skins.js';
+import { cup, plug, plate, grip } from './skins.js';
+import { SKINS } from './tenues.js';
 import { VOICES, notifSound, playVoice } from './voix.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -112,7 +113,7 @@ function loop() {
   // respiration et clignement
   bodyPivot.scale.y = 1 + Math.sin(t * 2.2) * 0.008;
   if (t > blinkAt && b.eyeKind === 'round') { eyes.scale.y = 0.1; setTimeout(() => { eyes.scale.y = 1; }, 120); blinkAt = t + 2.5 + Math.random() * 3; }
-  updaters.forEach((f) => f(t, dt));
+  updaters.forEach((f) => f(t, dt)); b.extra?.tick?.(t, dt);
   // réacteurs
   if (jets.visible) { for (const f of jetParts) { const k = 0.85 + Math.random() * 0.35; f.scale.set(1 + (Math.random() - 0.5) * 0.12, k, 1 + (Math.random() - 0.5) * 0.12); } jets.userData.light.intensity = 9 + Math.random() * 3; }
   // fumée
@@ -145,9 +146,9 @@ function reset() {
   { const ex = b.extra || {}; // remettre les accessoires de la tenue en place si un geste a été interrompu
     if (ex.saber) ex.saber.userData.blade.scale.set(1, 1, 1);
     if (ex.hand) { ex.hand.rotation.copy(ex.hand.userData.rest || (ex.hand.userData.rest = ex.hand.rotation.clone())); ex.hand.userData.twirl.rotation.set(0, 0, 0); }
-    if (ex.shield) { ex.shield.position.set(-0.5, -0.52, 0.05); ex.shield.rotation.set(0, -Math.PI / 2, 0); }
+    if (ex.shieldRest) { ex.shield.position.copy(ex.shieldRest.p); ex.shield.rotation.copy(ex.shieldRest.r); }
     if (ex.kunai) ex.kunai.rotation.set(0, 0, 0);
-    if (ex.aura) ex.aura.visible = false; }
+    if (ex.setPower) ex.setPower(0.45); }
   b.setEyes('round'); dotMode = 'idle'; jets.visible = false; jets.userData.light.intensity = 0; smokeRate = 0; chargeLevel = 0;
   for (const k of Object.keys(props)) props[k].visible = false;
   say('');
@@ -294,29 +295,29 @@ async function skinGesture(id) {
       const blade = ex.saber.userData.blade; const hand = ex.hand; b.setEyes('angry');
       updaters.add(() => { blade.scale.x = blade.scale.z = 1 + (Math.random() - 0.5) * 0.15; });
       const T = hand.userData.twirl;
-      await tl().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(hand.rotation, { x: Math.PI / 2, z: -0.1, duration: 300 }, '<<').add(armR.rotation, { z: 1.6, x: 0, duration: 450, ease: 'outBack' }, '<<').then(); if (!alive(id)) return;
+      await tl().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(hand.rotation, { x: Math.PI / 2, z: 0.1, duration: 300 }, '<<').add(armL.rotation, { z: -1.6, x: 0, duration: 450, ease: 'outBack' }, '<<').then(); if (!alive(id)) return;
       await tl().add(b.root.rotation, { y: [-0.35, -0.35 + Math.PI * 4], duration: 1500, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.45, 0, 0.3, 0], duration: 1500, ease: 'outQuad' }, '<<').then(); if (!alive(id)) return;
       await tl().add(T.rotation, { y: [0, Math.PI * 4], duration: 1300, ease: 'inOutSine' }).then(); T.rotation.y = 0; if (!alive(id)) return;
-      await tl().add(armR.rotation, { z: 0.95, x: -0.75, duration: 420, ease: 'outBack' }).add(bodyPivot.rotation, { y: [0, -0.35], duration: 420 }, '<<').then();
+      await tl().add(armL.rotation, { z: -0.95, x: -0.75, duration: 420, ease: 'outBack' }).add(bodyPivot.rotation, { y: [0, 0.35], duration: 420 }, '<<').then();
       await wait(700);
-      await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').add(hand.rotation, { x: 0.75, z: -0.35, duration: 600 }, '<<').then();
+      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').add(hand.rotation, { x: hand.userData.rest.x, z: hand.userData.rest.z, duration: 600 }, '<<').then();
       b.setEyes('round');
       break;
     }
     case 'magie': {
       const tip = ex.wand.userData.tip; const wp = new THREE.Vector3(); b.setEyes('happy');
-      await tl().add(armR.rotation, { z: 1.9, x: -0.5, duration: 450 }).then();
-      for (let i = 0; i < 3 && alive(id); i++) { await tl().add(armR.rotation, { z: 1.4, duration: 180, ease: 'inQuad' }).add(armR.rotation, { z: 1.9, duration: 260 }).then(); tip.getWorldPosition(wp); for (let k = 0; k < 8; k++) spark(wp, k % 2 ? 0xfff1a8 : 0xffffff, 0.8); }
-      await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 500 }).then();
+      await tl().add(armL.rotation, { z: -1.6, x: -0.5, duration: 450 }).then();
+      for (let i = 0; i < 3 && alive(id); i++) { await tl().add(armL.rotation, { z: -1.2, duration: 180, ease: 'inQuad' }).add(armL.rotation, { z: -1.6, duration: 260 }).then(); tip.getWorldPosition(wp); for (let k = 0; k < 8; k++) spark(wp, k % 2 ? 0xfff1a8 : 0xffffff, 0.8); }
+      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 500 }).then();
       break;
     }
     case 'bouclier': {
-      // il ramène le bouclier devant lui (parade), le fait tourner, puis le remet sur le côté du bras
-      const s = ex.shield; b.setEyes('angry');
-      await tl().add(armL.rotation, { x: -1.3, z: 0.05, duration: 500, ease: 'outBack' }).add(s.position, { x: -0.18, y: -1.12, z: 0.05, duration: 500 }, '<<').add(s.rotation, { x: Math.PI / 2, y: 0, duration: 500 }, '<<').add(bodyPivot.position, { y: [0, -0.12, 0], duration: 400 }, '<<').then(); if (!alive(id)) return;
+      // il ramène le bouclier devant lui (parade), le fait tourner, puis le remet en place
+      const s = ex.shield; const rest = ex.shieldRest; b.setEyes('angry');
+      await tl().add(armR.rotation, { x: -1.3, z: -0.05, duration: 500, ease: 'outBack' }).add(s.position, { x: 0.18, y: -1.12, z: 0.18, duration: 500 }, '<<').add(s.rotation, { x: Math.PI / 2, y: 0, duration: 500 }, '<<').add(bodyPivot.position, { y: [0, -0.12, 0], duration: 400 }, '<<').then(); if (!alive(id)) return;
       await tl().add(s.rotation, { z: [0, Math.PI * 2], duration: 900, ease: 'inOutQuad' }).then(); s.rotation.z = 0; if (!alive(id)) return;
       await wait(500);
-      await tl().add(armL.rotation, { x: 0, z: armL.userData.rest, duration: 500 }).add(s.position, { x: -0.5, y: -0.52, z: 0.05, duration: 500 }, '<<').add(s.rotation, { x: 0, y: -Math.PI / 2, duration: 500 }, '<<').then();
+      await tl().add(armR.rotation, { x: 0, z: armR.userData.rest, duration: 500 }).add(s.position, { x: rest.p.x, y: rest.p.y, z: rest.p.z, duration: 500 }, '<<').add(s.rotation, { x: rest.r.x, y: rest.r.y, duration: 500 }, '<<').then();
       break;
     }
     case 'chenilles': {
@@ -324,16 +325,17 @@ async function skinGesture(id) {
       break;
     }
     case 'aura': {
-      const a = ex.aura; a.visible = true; b.setEyes('angry'); const wp = new THREE.Vector3();
-      updaters.add((t) => { a.scale.setScalar(1 + Math.sin(t * 14) * 0.03); bodyPivot.position.x = (Math.random() - 0.5) * 0.05; if (Math.random() < 0.4) { wp.set(b.root.position.x + (Math.random() - 0.5) * 2.4, Math.random() * 1.0, (Math.random() - 0.5) * 1.5); spark(wp, 0xffd84a, 0.6); } });
-      await tl().add(armL.rotation, { z: -0.6, x: -0.3, duration: 400 }).add(armR.rotation, { z: 0.6, x: -0.3, duration: 400 }, '<<').add(bodyPivot.position, { y: -0.15, duration: 400 }, '<<').then();
-      await wait(2200); updaters.clear(); a.visible = false; bodyPivot.position.set(0, 0, 0); b.setEyes('round');
-      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 400 }).add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 400 }, '<<').then();
+      // il se concentre : l'aura s'embrase, des étincelles dorées montent, il tremble
+      b.setEyes('angry'); const wp = new THREE.Vector3();
+      updaters.add(() => { bodyPivot.position.x = (Math.random() - 0.5) * 0.05; if (Math.random() < 0.4) { wp.set(b.root.position.x + (Math.random() - 0.5) * 2.4, Math.random() * 1.0, (Math.random() - 0.5) * 1.5); spark(wp, 0xffd84a, 0.6); } });
+      await tl().add(armL.rotation, { z: -0.6, x: -0.3, duration: 400 }).add(armR.rotation, { z: 0.6, x: -0.3, duration: 400 }, '<<').add(bodyPivot.position, { y: -0.15, duration: 400 }, '<<').add({ k: 0.45 }, { k: 1.2, duration: 600, onUpdate: (a) => ex.setPower(a.targets[0].k) }, '<<').then();
+      await wait(2000); updaters.clear(); bodyPivot.position.set(0, 0, 0); b.setEyes('round');
+      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 400 }).add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 400 }, '<<').add({ k: 1.2 }, { k: 0.45, duration: 700, onUpdate: (a) => ex.setPower(a.targets[0].k) }, '<<').then();
       break;
     }
     case 'ninja': {
       b.setEyes('squint');
-      await tl().add(bodyPivot.position, { y: -0.2, duration: 250 }).add(b.root.position, { x: 2.2, y: [0, 1.2, 0], duration: 420, ease: 'outQuad' }).add(b.root.rotation, { y: [-0.35, Math.PI * 2 - 0.35], duration: 420 }, '<<').add(bodyPivot.position, { y: 0, duration: 200 }).add(armR.rotation, { z: 2.4, duration: 220 }).add(ex.kunai.rotation, { y: Math.PI * 4, duration: 600 }).add(b.root.position, { x: 0, y: [0, 1.0, 0], duration: 420 }).add(armR.rotation, { z: armR.userData.rest, duration: 300 }).then();
+      await tl().add(bodyPivot.position, { y: -0.2, duration: 250 }).add(b.root.position, { x: 2.2, y: [0, 1.2, 0], duration: 420, ease: 'outQuad' }).add(b.root.rotation, { y: [-0.35, Math.PI * 2 - 0.35], duration: 420 }, '<<').add(bodyPivot.position, { y: 0, duration: 200 }).add(armL.rotation, { z: -1.9, x: -0.4, duration: 220 }).add(ex.kunai.rotation, { y: Math.PI * 4, duration: 600 }).add(b.root.position, { x: 0, y: [0, 1.0, 0], duration: 420 }).add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 300 }).then();
       b.root.rotation.y = -0.35; ex.kunai.rotation.y = 0; b.setEyes('round');
       break;
     }
@@ -360,12 +362,19 @@ async function playScene(id) {
 
 /* ---------------- Vignettes des tenues (rendues une fois, même modèle) ---------------- */
 function thumbs() {
-  const r = makeRenderer({ alpha: true, shadow: false }); r.setPixelRatio(2); r.setSize(120, 132, false);
-  const sc = buildScene(r, { shadow: false }); const bb = buildBrio(); bb.root.rotation.y = -0.4; sc.add(bb.root);
-  const cam = new THREE.PerspectiveCamera(26, 120 / 132, 0.1, 100); cam.position.set(0, 2.6, 11); cam.lookAt(0, 2.05, 0);
-  const out = {};
-  for (const s of SKINS) { const u = s.build(bb) || (() => {}); r.render(sc, cam); out[s.id] = r.domElement.toDataURL('image/png'); u(); }
-  r.dispose(); return out;
+  // une vignette de face pour les boutons, et une bande « face · 3/4 · dos » pour comparer avec l'image Gemini
+  const W = 150, H = 175;
+  const r = makeRenderer({ alpha: true, shadow: false }); r.setPixelRatio(2); r.setSize(W, H, false);
+  const sc = buildScene(r, { shadow: false }); const bb = buildBrio(); sc.add(bb.root);
+  const cam = new THREE.PerspectiveCamera(26, W / H, 0.1, 100); cam.position.set(0, 3.0, 14.5); cam.lookAt(0, 2.45, 0);
+  const out = {}; const strips = {};
+  for (const s of SKINS) {
+    const u = s.build(bb) || (() => {});
+    const strip = document.createElement('canvas'); strip.width = W * 2 * 3; strip.height = H * 2; const x = strip.getContext('2d');
+    [-0.12, -0.75, Math.PI].forEach((a, i) => { bb.root.rotation.y = a; r.render(sc, cam); x.drawImage(r.domElement, i * W * 2, 0); if (i === 1) out[s.id] = r.domElement.toDataURL('image/png'); });
+    strips[s.id] = strip.toDataURL('image/png'); u();
+  }
+  r.dispose(); thumbs.strips = strips; return out;
 }
 
 /* ---------------- L'interface ---------------- */
@@ -384,8 +393,8 @@ function buildUI() {
 
   // galerie de validation des tenues
   $('#vote-skins').innerHTML = SKINS.map((s) => `
-    <div class="vote" data-id="${s.id}">
-      <img alt="" src="${pics[s.id]}">
+    <div class="vote${s.ref ? ' has-ref' : ''}" data-id="${s.id}">
+      <div class="pair">${s.ref ? `<figure><img class="ref" alt="Image Gemini" src="./ref/${s.ref}.jpg"><figcaption>Ton image Gemini</figcaption></figure>` : ''}<figure><img class="mine" alt="" src="${thumbs.strips[s.id]}"><figcaption>Brio 3D : face · trois-quarts · dos</figcaption></figure></div>
       <div class="vote-txt"><b>${s.nom}</b><small>${s.desc}</small>
         <div class="seg">${['oui', 'à retoucher', 'non'].map((o) => `<button data-v="${o}" class="${choix.skins[s.id] === o ? 'on' : ''}">${o === 'oui' ? 'Je garde' : o === 'non' ? 'Non' : 'À retoucher'}</button>`).join('')}</div>
       </div>
@@ -486,4 +495,5 @@ window.__check = () => {
   return out;
 };
 
+window.__b = b;
 window.__play = (skinId, sc) => { const btn = document.querySelector(`[data-skin="${skinId}"]`); btn.click(); if (sc) document.querySelector(`[data-scene="${sc}"]`).click(); };

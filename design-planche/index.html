@@ -38,7 +38,7 @@
   .side h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--mute); margin: 0 0 10px; font-weight: 600; }
   #skins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .skin { font: inherit; border: 2px solid transparent; background: var(--bg); border-radius: 16px; padding: 4px 2px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: border-color .15s, transform .12s; }
-  .skin img { width: 100%; aspect-ratio: 120 / 132; object-fit: contain; }
+  .skin img { width: 100%; aspect-ratio: 150 / 175; object-fit: contain; }
   .skin span { font-size: 10.5px; line-height: 1.15; text-align: center; color: var(--mute); }
   .skin.on { border-color: var(--red); background: #fff; }
   .skin.on span { color: var(--ink); font-weight: 600; }
@@ -48,9 +48,15 @@
   .note { font-size: 12.5px; color: var(--mute); line-height: 1.5; margin: 12px 2px 0; }
 
   /* galerie de vote */
-  #vote-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  #vote-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+  @media (max-width: 520px) { #vote-skins { grid-template-columns: 1fr; } }
   .vote { display: flex; gap: 12px; padding: 12px; border-radius: 18px; background: var(--bg); align-items: center; }
-  .vote img { width: 76px; flex: none; }
+  .vote { flex-direction: column; align-items: stretch; }
+  .pair { display: flex; flex-direction: column; gap: 8px; }
+  .pair figure { margin: 0; flex: 1; background: #fff; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; align-items: center; }
+  .pair img.ref { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+  .pair img.mine { width: 100%; aspect-ratio: 900 / 350; object-fit: contain; }
+  .pair figcaption { font-size: 11px; color: var(--mute); margin-top: 4px; }
   .vote-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .vote-txt small { color: var(--mute); font-size: 12px; line-height: 1.4; }
   .seg { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
@@ -149,15 +155,14 @@
         <h3>Tenues</h3>
         <div id="skins"></div>
         <div class="skin-info"><b id="skin-nom"></b><small id="skin-desc"></small></div>
-        <p class="note">Ce sont des tenues <b>inspirées</b> de personnages connus (couleurs et accessoires reconnaissables), sans logo ni nom officiel : ces personnages appartiennent à de grands studios, on évite de les copier tels quels.</p>
+        <p class="note">Tenues refaites d'après tes images Gemini. Ce sont des tenues <b>inspirées</b> de personnages connus (couleurs et accessoires reconnaissables), sans logo ni nom officiel : ces personnages appartiennent à de grands studios, on évite de les copier tels quels.</p>
       </aside>
     </div>
   </section>
 
   <section>
     <h2><span class="num">2</span>Ton avis sur chaque tenue</h2>
-    <p class="sub" style="background:#fde7e5;color:#8a1d17;padding:10px 14px;border-radius:14px"><b>Version provisoire :</b> les costumes vont être redessinés d'après tes images Gemini. Déjà corrigé : l'écran n'est plus caché, la cape tombe dans le dos, le sabre, la baguette, le kunaï et le bouclier sont bien en main et ne traversent plus le corps, et la sangle du petit jaune ne barre plus ses yeux.</p>
-    <p class="sub">« Je garde » : elle sera dans le choix de tenue. « À retoucher » : dis-moi quoi dans les remarques en bas. Chaque personne choisira sa tenue dans <b>Mon espace</b> et par un clic droit sur Brio.</p>
+    <p class="sub">Chaque tenue est refaite en 3D d'après ton image Gemini, que tu vois à gauche. Le Brio dessous reste le même (forme, écran, yeux). Pour la voir bouger et tourner, clique sur la tenue dans le studio au-dessus. « Je garde » : elle ira dans le choix de tenue. « À retoucher » : dis-moi quoi dans les remarques.</p>
     <div id="vote-skins"></div>
   </section>
 

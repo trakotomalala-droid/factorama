@@ -5,11 +5,11 @@
 import { THREE, RED } from '../src/brio3d/model.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
-const phys = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, clearcoat: 0.6, ...o });
-const glowMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+export const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+export const phys = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, clearcoat: 0.6, ...o });
+export const glowMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
 /** Recolore le blanc de Brio (corps, tête, bras) et rend une fonction pour revenir au blanc. */
-function paint(b, color, extra = {}) {
+export function paint(b, color, extra = {}) {
   const done = [];
   b.root.traverse((m) => {
     if (!m.isMesh || !m.material?.color || m.userData.skin) return;
@@ -26,10 +26,10 @@ export function grip(arm, side, obj, { up = 0.9, out = 0.3 } = {}) {
   const h = new THREE.Group(); h.rotation.set(up, 0, -side * out, 'ZXY');
   h.add(obj); twirl.add(h); h.userData.hand = true; h.userData.twirl = twirl; h.removeFromArm = () => arm.remove(twirl); return h;
 }
-const mark = (g) => { g.traverse((m) => { m.userData.skin = true; if (m.isMesh) m.castShadow = true; }); return g; };
+export const mark = (g) => { g.traverse((m) => { m.userData.skin = true; if (m.isMesh) m.castShadow = true; }); return g; };
 
 /** Un sabre laser : poignée + lame lumineuse (le geste « garde » le fait vibrer). */
-function saber(color = 0xff2a2a) {
+export function saber(color = 0xff2a2a) {
   const g = new THREE.Group();
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.55, 16), phys(0x2b2b2e, { metalness: 0.8, roughness: 0.3 })), 0, 0, 0));
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16), phys(0x888888, { metalness: 0.9 })), 0, 0.2, 0));
