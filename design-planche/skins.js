@@ -20,6 +20,11 @@ function paint(b, color, extra = {}) {
   });
   return () => done.forEach((f) => f());
 }
+/** La « main » : le bout de la palette. side = 1 (bras droit) ou -1 (bras gauche). L'objet tenu pointe vers l'avant et vers l'extérieur. */
+export function grip(arm, side, obj, { up = 0.9, out = 0.3 } = {}) {
+  const h = new THREE.Group(); h.position.set(side * 0.2, -0.86, 0.02); h.rotation.set(up, 0, -side * out, 'ZXY');
+  h.add(obj); arm.add(h); h.userData.hand = true; return h;
+}
 const mark = (g) => { g.traverse((m) => { m.userData.skin = true; if (m.isMesh) m.castShadow = true; }); return g; };
 
 /** Un sabre laser : poignée + lame lumineuse (le geste « garde » le fait vibrer). */
@@ -44,18 +49,23 @@ export const SKINS = [
       const { head, bodyPivot, armR } = b.parts; const undo = paint(b, 0x18181b, { roughness: 0.18 });
       const black = phys(0x0c0c0f, { roughness: 0.12, clearcoat: 1, metalness: 0.3 });
       const helm = new THREE.Group();
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.32, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), black); dome.scale.set(1, 0.85, 1); dome.position.y = 0.5; helm.add(dome);
-      const flare = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.6, 0.9, 40, 1, true), black); flare.position.set(0, 0.15, -0.15); helm.add(flare);
+      // casque : un dôme et une jupe qui encadrent la tête par le haut, les côtés et l'arrière ; l'avant reste ouvert (l'écran se voit en entier)
+      const gap = 0.95; const back = { s: Math.PI / 2 + gap, l: Math.PI * 2 - gap * 2 };
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.36, 48, 24, back.s, back.l, 0, Math.PI / 2), black); dome.scale.set(1, 0.62, 1); dome.position.y = 0.62; helm.add(dome);
+      const crest = new THREE.Mesh(new THREE.SphereGeometry(1.36, 48, 12, Math.PI / 2 - gap, gap * 2, 0, 0.55), black); crest.scale.set(1, 0.62, 1); crest.position.y = 0.62; helm.add(crest);
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.62, 1.25, 48, 1, true, 1.05, Math.PI * 2 - 2.1), black); skirt.position.y = 0.0; helm.add(skirt);
+      helm.traverse((m) => { if (m.isMesh) m.material.side = THREE.DoubleSide; });
       head.add(mark(helm));
-      const cape = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 2.1, 32, 1, true, Math.PI * 0.62, Math.PI * 1.76), phys(0x0a0a0a, { roughness: 0.9, clearcoat: 0, side: THREE.DoubleSide }));
-      cape.position.set(0, 0.95, -0.15); bodyPivot.add(mark(cape));
+      // la cape tombe dans le dos, des épaules au sol
+      const cape = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.5, 1.85, 40, 6, true, Math.PI * 0.6, Math.PI * 0.8), phys(0x0a0a0a, { roughness: 0.9, clearcoat: 0, side: THREE.DoubleSide }));
+      cape.position.set(0, 0.95, -0.12); bodyPivot.add(mark(cape));
       const panel = new THREE.Group(); panel.position.set(0, 1.05, 0.88);
       panel.add(new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.42, 0.08, 2, 0.04), phys(0x333338, { metalness: 0.6 })));
       [[0xff3030, -0.18], [0x30a0ff, 0], [0x40ff70, 0.18]].forEach(([c, x]) => panel.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), new THREE.MeshBasicMaterial({ color: c })), x, 0.06, 0.05)));
       bodyPivot.add(mark(panel));
-      const s = saber(0xff2020); s.position.set(0.22, -0.92, 0.2); s.rotation.x = 0.4; armR.add(mark(s));
-      b.extra = { saber: s };
-      return () => { undo(); head.remove(helm); bodyPivot.remove(cape); bodyPivot.remove(panel); armR.remove(s); };
+      const s = saber(0xff2020); s.position.y = 0.05; const h = grip(armR, 1, mark(s), { up: 0.75, out: 0.35 });
+      b.extra = { saber: s, hand: h };
+      return () => { undo(); head.remove(helm); bodyPivot.remove(cape); bodyPivot.remove(panel); armR.remove(h); };
     },
   },
   {
@@ -75,8 +85,8 @@ export const SKINS = [
       neck.add(mark(sc)); parts.push([neck, sc]);
       const wand = new THREE.Group(); wand.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.1, 10), phys(0x5a3a22, { roughness: 0.7 })), 0, 0.4, 0));
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), glowMat(0xfff3b0)); tip.position.y = 0.97; wand.add(tip); wand.userData.tip = tip;
-      wand.position.set(0.2, -0.92, 0.25); wand.rotation.x = 0.5; armR.add(mark(wand)); parts.push([armR, wand]);
-      b.extra = { wand };
+      wand.position.y = -0.25; const wh = grip(armR, 1, mark(wand), { up: 1.25, out: 0.45 }); parts.push([armR, wh]);
+      b.extra = { wand, hand: wh };
       return () => parts.forEach(([p, o]) => p.remove(o));
     },
   },
@@ -92,7 +102,7 @@ export const SKINS = [
       const shield = new THREE.Group();
       [[1.0, 0xC8202C], [0.8, 0xffffff], [0.6, 0xC8202C], [0.42, 0x1F3E8C]].forEach(([r, c], i) => shield.add(at(new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.08, 48).rotateX(Math.PI / 2), phys(c, { metalness: 0.5, roughness: 0.25 })), 0, 0, i * 0.03)));
       const s2 = new THREE.Mesh(new THREE.ExtrudeGeometry(star(0.34, 0.14), { depth: 0.04, bevelEnabled: false }), phys(0xffffff, { metalness: 0.4 })); s2.position.z = 0.12; shield.add(s2);
-      shield.scale.setScalar(0.9); shield.position.set(-0.3, -0.55, 0.55); shield.rotation.y = -0.35; armL.add(mark(shield)); parts.push([armL, shield]);
+      shield.scale.setScalar(0.78); shield.position.set(-0.5, -0.52, 0.05); shield.rotation.y = -Math.PI / 2; armL.add(mark(shield)); parts.push([armL, shield]);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.0, 0.35, 40, 1, true), phys(0x1F3E8C, { side: THREE.DoubleSide })); band.position.y = 0.55; bodyPivot.add(mark(band)); parts.push([bodyPivot, band]);
       b.extra = { shield };
       return () => parts.forEach(([p, o]) => p.remove(o));
@@ -153,8 +163,8 @@ export const SKINS = [
       const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.17, 12, 48).rotateX(Math.PI / 2).scale(1, 1, 0.88), phys(0xF07A1A, { roughness: 0.9, clearcoat: 0 })); neck.add(mark(scarf)); parts.push([neck, scarf]);
       const kunai = new THREE.Group(); kunai.add(at(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 4), phys(0x9aa1a8, { metalness: 0.9, roughness: 0.2 })), 0, 0.5, 0));
       kunai.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 8), phys(0x222222)), 0, 0.08, 0)); kunai.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 16), phys(0x9aa1a8, { metalness: 0.9 })), 0, -0.14, 0));
-      kunai.position.set(0.2, -0.92, 0.25); kunai.rotation.x = 0.4; armR.add(mark(kunai)); parts.push([armR, kunai]);
-      b.extra = { kunai };
+      const kh = grip(armR, 1, mark(kunai), { up: 1.1, out: 0.45 }); parts.push([armR, kh]);
+      b.extra = { kunai, hand: kh };
       return () => parts.forEach(([p, o]) => p.remove(o));
     },
   },
@@ -170,7 +180,7 @@ export const SKINS = [
         const iris = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), new THREE.MeshBasicMaterial({ color: 0x6B4A2B })); iris.position.set(x, 0, -0.01); goggles.add(iris);
         goggles.add(at(new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), new THREE.MeshBasicMaterial({ color: 0x050505 })), x, 0, 0));
       }
-      const strap = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.22, 0.18, 40, 1, true), phys(0x1a1a1a, { roughness: 0.9, side: THREE.DoubleSide })); strap.position.set(0, 0, -1.1); goggles.add(strap);
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.24, 0.18, 40, 1, true, 0.85, Math.PI * 2 - 1.7), phys(0x1a1a1a, { roughness: 0.9, side: THREE.DoubleSide })); strap.position.set(0, 0, -1.12); goggles.add(strap);
       head.add(mark(goggles)); parts.push([head, goggles]); eyes.visible = false;
       const denim = phys(0x2F5DA8, { roughness: 0.85, clearcoat: 0 });
       const pants = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.02, 0.95, 40, 1, true), denim); pants.position.y = 0.47; bodyPivot.add(mark(pants)); parts.push([bodyPivot, pants]);
@@ -196,16 +206,32 @@ export function cup() {
   return mark(g);
 }
 export function plug() {
-  // une multiprise posée au sol, le câble court jusqu'au dos de Brio (aucun pictogramme : la charge se lit sur son écran)
+  // une multiprise posée au sol ; setT(k) fait avancer la prise jusqu'au dos de Brio (0 = posée près de la multiprise, 1 = branchée)
   const g = new THREE.Group();
   const strip = new THREE.Group(); strip.position.set(-2.4, 0.13, -0.3); strip.rotation.y = 0.5;
   strip.add(new THREE.Mesh(new RoundedBoxGeometry(1.3, 0.26, 0.5, 3, 0.1), phys(0xf4f4f4)));
   for (let i = 0; i < 3; i++) { const x = -0.4 + i * 0.4; strip.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24), phys(0xe2e2e2)), x, 0.14, 0)); for (const dx of [-0.05, 0.05]) strip.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 8), phys(0x222222)), x + dx, 0.15, 0)); }
-  const led = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0x2BD47D })); led.position.set(0.55, 0.06, 0.25); strip.add(led);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0x555555 })); led.position.set(0.55, 0.06, 0.25); strip.add(led);
   g.add(strip); g.userData.led = led;
-  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-2.15, 0.3, -0.2), new THREE.Vector3(-1.7, 0.04, 0.1), new THREE.Vector3(-1.0, 0.04, -0.4), new THREE.Vector3(-0.5, 0.04, -1.3), new THREE.Vector3(0, 0.3, -1.25), new THREE.Vector3(0, 0.62, -1.0)]);
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 0.05, 8, false), phys(0x2a2a2a, { roughness: 0.6 })));
-  const head = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.26, 0.24, 2, 0.06), phys(0x2a2a2a)); head.position.set(0, 0.62, -0.92); g.add(head);
+  const cableMat = phys(0x2a2a2a, { roughness: 0.6 });
+  const cable = new THREE.Mesh(new THREE.BufferGeometry(), cableMat); g.add(cable);
+  const plugHead = new THREE.Group();
+  plugHead.add(new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.24, 0.34, 2, 0.06), phys(0x2a2a2a)));
+  for (const x of [-0.06, 0.06]) plugHead.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 8).rotateX(Math.PI / 2), phys(0xC7CCD2, { metalness: 0.9 })), x, 0, 0.22));
+  g.add(plugHead);
+  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 24).rotateX(Math.PI / 2), phys(0xdcdcdc)); socket.position.set(0, 0.62, -0.86); g.add(socket); // la prise dans son dos
+  const from = new THREE.Vector3(-1.5, 0.12, 0.35); const to = new THREE.Vector3(0, 0.62, -1.06);
+  const setT = (k) => {
+    const p = from.clone().lerp(to, k); p.y = from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * 0.55; // la prise monte en arc
+    plugHead.position.copy(p);
+    // elle se tourne vers le dos de Brio (axe +z de la prise = les broches) quand elle arrive
+    const dir = k < 1 ? new THREE.Vector3().subVectors(to, p).normalize() : new THREE.Vector3(0, 0, 1);
+    if (dir.lengthSq() > 0) plugHead.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), k > 0.85 ? new THREE.Vector3(0, 0, 1) : dir);
+    const tail = p.clone().add(new THREE.Vector3(0, 0, -0.2).applyQuaternion(plugHead.quaternion));
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-2.15, 0.3, -0.2), new THREE.Vector3(-1.9, 0.05, 0.1), new THREE.Vector3((-1.9 + tail.x) / 2, 0.05, (0.1 + tail.z) / 2 - 0.3), new THREE.Vector3(tail.x, Math.max(0.05, tail.y - 0.25), tail.z - 0.05), tail]);
+    cable.geometry.dispose(); cable.geometry = new THREE.TubeGeometry(curve, 60, 0.05, 8, false);
+  };
+  setT(0); g.userData.setT = setT;
   return mark(g);
 }
 export function plate() {

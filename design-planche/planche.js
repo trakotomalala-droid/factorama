@@ -5,7 +5,7 @@
  */
 import { animate, createTimeline, stagger } from 'animejs';
 import { THREE, buildBrio, buildScene, makeRenderer } from '../src/brio3d/model.js';
-import { SKINS, cup, plug, plate } from './skins.js';
+import { SKINS, cup, plug, plate, grip } from './skins.js';
 import { VOICES, notifSound, playVoice } from './voix.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,13 +79,14 @@ function spark(pos, color = 0xfff1a8, spread = 1) { const p = sparks.find((q) =>
 
 /* ---------------- L'écran de points (le même que dans la v2.4) ---------------- */
 let dotMode = 'idle';
-const tints = { idle: [1, 0.32, 0.3], charge: [0.2, 1, 0.5], music: [0.75, 0.35, 1], fly: [0.3, 0.7, 1], walk: [1, 0.32, 0.3], cafe: [1, 0.6, 0.25], eat: [1, 0.55, 0.3] };
+const tints = { low: [1, 0.15, 0.12], idle: [1, 0.32, 0.3], charge: [0.2, 1, 0.5], music: [0.75, 0.35, 1], fly: [0.3, 0.7, 1], walk: [1, 0.32, 0.3], cafe: [1, 0.6, 0.25], eat: [1, 0.55, 0.3] };
 function dotsFrame(t) {
   const [r, g, bl] = tints[dotMode] || tints.idle; Object.assign(dots.tint, { r, g, b: bl });
   for (const d of dots.list) {
     if (!d.inside) continue;
     let v = 0;
     if (dotMode === 'idle') v = 0.08 * Math.sin(t * 1.6 - (d.r + d.c) * 0.35);
+    else if (dotMode === 'low') v = (Math.sin(t * 5) > 0 ? 0.18 : 0.02) * (d.r > 11 ? 1 : 0.3);
     else if (dotMode === 'charge') { const lvl = chargeLevel * 18 - 1; v = d.c <= lvl ? 0.5 + 0.25 * Math.sin(t * 6 - d.r * 0.5) : -0.05; }
     else if (dotMode === 'music') { const col = Math.abs(Math.sin(t * 5 + d.c * 1.7)) * 9 + 4; v = 16 - d.r < col ? 0.55 : 0; }
     else if (dotMode === 'fly') { const dist = Math.hypot(d.c - 8, d.r - 8); v = 0.6 * Math.max(0, Math.sin(dist * 0.8 - t * 9)); }
@@ -191,25 +192,42 @@ const SCENES = {
     },
   },
   charge: {
-    nom: 'Recharge (tout sur son écran)', txt: 'Une multiprise 3D au sol, le câble se branche dans son dos. La batterie et le niveau s\'affichent uniquement sur son écran : plus aucun pictogramme autour.',
+    nom: 'Recharge (tout sur son écran)', txt: 'D\'abord « batterie faible » sur son écran (une barre rouge qui clignote, il fatigue). Puis la prise 3D sort de la multiprise et se branche dans son dos. Puis la batterie se remplit sur son écran, du rouge au vert.',
     run: async (id) => {
-      const p = attach(b.root, plug()); p.scale.setScalar(1);
+      const p = attach(b.root, plug()); const setT = p.userData.setT; const led = p.userData.led;
+      const bars = b.parts.eyeKinds.battery.userData.bars;
+      const colorAt = (k) => (k < 0.3 ? 0xFF3B30 : k < 0.6 ? 0xFFA41B : 0x2BD47D);
+      const back = new THREE.Vector3();
       while (alive(id)) {
-        b.setEyes('battery'); dotMode = 'charge'; chargeLevel = 0;
-        const bars = b.parts.eyeKinds.battery.userData.bars; bars.forEach((x) => { x.visible = false; });
-        updaters.add(() => { bars.forEach((x, i) => { x.visible = chargeLevel > (i + 0.5) / 4; }); });
-        await anim({ v: 0 }, { v: 1, duration: 4200, ease: 'linear', onUpdate: (a) => { chargeLevel = a.targets[0].v; } }).then();
+        // 1. batterie faible
+        setT(0); led.material.color.set(0x555555); chargeLevel = 0;
+        b.setEyes('battery'); dotMode = 'low'; bars.forEach((x) => { x.visible = false; x.material.color.set(0xFF3B30); });
+        updaters.add((t) => { bars[0].visible = Math.sin(t * 6) > 0; });
+        await tl().add(head.rotation, { x: 0.22, duration: 900, ease: 'outQuad' }).add(bodyPivot.position, { y: -0.06, duration: 900 }, '<<').add(armL.rotation, { z: -0.08, duration: 900 }, '<<').add(armR.rotation, { z: 0.08, duration: 900 }, '<<').then();
+        await wait(1300); if (!alive(id)) return;
+        // 2. la prise se branche
+        await anim({ k: 0 }, { k: 1, duration: 1500, ease: 'inOutCubic', onUpdate: (a) => setT(a.targets[0].k) }).then(); if (!alive(id)) return;
+        p.children.at(-1).getWorldPosition(back); for (let i = 0; i < 10; i++) spark(back, 0x9FE8FF, 0.5);
+        led.material.color.set(0x2BD47D); ripple(); updaters.clear();
+        await tl().add(bodyPivot.position, { y: [-0.06, 0.08, 0], duration: 380, ease: 'outBack' }).add(head.rotation, { x: 0, duration: 500 }, '<<').add(armL.rotation, { z: armL.userData.rest, duration: 500 }, '<<').add(armR.rotation, { z: armR.userData.rest, duration: 500 }, '<<').then();
+        // 3. la batterie se remplit sur l'écran
+        dotMode = 'charge';
+        updaters.add(() => { const c = colorAt(chargeLevel); bars.forEach((x, i) => { x.visible = chargeLevel > (i + 0.5) / 4; x.material.color.set(c); }); tints.charge = chargeLevel < 0.3 ? [1, 0.25, 0.2] : chargeLevel < 0.6 ? [1, 0.65, 0.15] : [0.2, 1, 0.5]; });
+        await anim({ v: 0.05 }, { v: 1, duration: 4200, ease: 'linear', onUpdate: (a) => { chargeLevel = a.targets[0].v; } }).then();
         if (!alive(id)) return;
-        b.setEyes('happy'); ripple();
+        // 4. plein : content, la prise se débranche
+        updaters.clear(); b.setEyes('happy'); ripple();
         await tl().add(bodyPivot.position, { y: [0, 0.4, 0], duration: 600, ease: 'outQuad' }).add(armR.rotation, { z: [armR.userData.rest, 2.4, armR.userData.rest], duration: 900 }, '<<').then();
-        await wait(1400);
+        await wait(900);
+        await anim({ k: 1 }, { k: 0, duration: 1100, ease: 'inOutCubic', onUpdate: (a) => setT(a.targets[0].k) }).then();
+        await wait(1000);
       }
     },
   },
   cafe: {
     nom: 'Pause café', txt: 'Une tasse 3D rouge Facto, avec la vapeur. Il boit une gorgée, ferme les yeux de plaisir.',
     run: async (id) => {
-      const c = attach(armR, cup()); c.position.set(0.32, -0.95, 0.35); c.scale.setScalar(1.3);
+      const c = cup(); c.scale.setScalar(1.15); c.position.set(0, -0.05, 0.36); const ch = attach(armR, new THREE.Group()); ch.position.set(0.2, -0.82, 0.02); ch.add(c);
       updaters.add((t) => { c.userData.steam.forEach((s, i) => { const k = (t * 0.6 + i / 3) % 1; s.position.y = 0.3 + k * 0.7; s.position.x = (i - 1) * 0.08 + Math.sin(t * 2 + i) * 0.05; s.material.opacity = 0.5 * (1 - k); s.scale.setScalar(0.6 + k); }); c.rotation.x = -armR.rotation.x; });
       while (alive(id)) {
         dotMode = 'cafe';
@@ -234,9 +252,15 @@ const SCENES = {
   repas: {
     nom: 'Midi 30 : bon appétit', txt: 'Une assiette 3D dans une main, la fourchette dans l\'autre. Il le dit une seule fois par jour.',
     run: async (id) => {
-      const p = attach(armL, plate()); p.position.set(-0.4, -0.95, 0.45); p.scale.setScalar(0.85);
-      const f = attach(armR, p.userData.fork); f.position.set(0.25, -1.0, 0.3);
-      armL.rotation.set(-1.25, 0, -0.35); updaters.add(() => { p.rotation.x = -armL.rotation.x; });
+      // une petite table ronde en 3D devant lui, l'assiette dessus, la fourchette dans sa main
+      const table = attach(b.root, new THREE.Group()); table.position.set(0.35, 0, 1.75);
+      const wood = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, clearcoat: 1 });
+      table.add(new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 40), wood).translateY(1.0));
+      table.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.0, 16), new THREE.MeshPhysicalMaterial({ color: 0xE23A31, roughness: 0.3, clearcoat: 1 })).translateY(0.5));
+      table.add(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.06, 32), wood).translateY(0.03));
+      table.traverse((m) => { m.castShadow = true; m.userData.skin = true; });
+      const p = plate(); p.scale.setScalar(0.85); p.position.y = 1.1; table.add(p);
+      const f = p.userData.fork; f.position.y = -0.3; f.traverse((m) => { m.userData.skin = true; }); attach(armR, grip(armR, 1, f, { up: 1.35, out: 0.15 }));
       say('Midi 30 : bon appétit !');
       while (alive(id)) {
         dotMode = 'eat';
@@ -257,23 +281,30 @@ async function skinGesture(id) {
   const ex = b.extra || {};
   switch (skin.geste) {
     case 'sabre': {
-      const blade = ex.saber.userData.blade; b.setEyes('angry');
+      // allumage, deux pirouettes sabre tendu, moulinet, garde
+      const blade = ex.saber.userData.blade; const hand = ex.hand; b.setEyes('angry');
       updaters.add(() => { blade.scale.x = blade.scale.z = 1 + (Math.random() - 0.5) * 0.15; });
-      await tl().add(armR.rotation, { z: 2.6, x: -0.3, duration: 500, ease: 'outBack' }).add(armR.rotation, { z: 0.4, x: -1.3, duration: 260, ease: 'inQuad' }).add(bodyPivot.rotation, { y: [0, -0.5, 0], duration: 500 }, '<<').add(armR.rotation, { z: 2.0, x: -0.8, duration: 380 }).add(armR.rotation, { z: 1.4, x: -0.2, duration: 600 }).then();
+      await tl().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(armR.rotation, { z: 1.6, x: 0, duration: 450, ease: 'outBack' }, '<<').then(); if (!alive(id)) return;
+      await tl().add(b.root.rotation, { y: [-0.35, -0.35 + Math.PI * 4], duration: 1500, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.45, 0, 0.3, 0], duration: 1500, ease: 'outQuad' }, '<<').then(); if (!alive(id)) return;
+      await tl().add(hand.rotation, { x: [0.75, 0.75 + Math.PI * 4], duration: 1300, ease: 'inOutSine' }).then(); if (!alive(id)) return;
+      await tl().add(armR.rotation, { z: 0.95, x: -0.75, duration: 420, ease: 'outBack' }).add(bodyPivot.rotation, { y: [0, -0.35], duration: 420 }, '<<').then();
+      await wait(700);
+      await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').then();
+      b.setEyes('round');
       break;
     }
     case 'magie': {
       const tip = ex.wand.userData.tip; const wp = new THREE.Vector3(); b.setEyes('happy');
-      await tl().add(armR.rotation, { z: 2.2, x: -0.6, duration: 450 }).then();
-      for (let i = 0; i < 3 && alive(id); i++) { await tl().add(armR.rotation, { z: 1.4, duration: 180, ease: 'inQuad' }).add(armR.rotation, { z: 2.1, duration: 260 }).then(); tip.getWorldPosition(wp); for (let k = 0; k < 8; k++) spark(wp, k % 2 ? 0xfff1a8 : 0xffffff, 0.8); }
+      await tl().add(armR.rotation, { z: 1.9, x: -0.5, duration: 450 }).then();
+      for (let i = 0; i < 3 && alive(id); i++) { await tl().add(armR.rotation, { z: 1.4, duration: 180, ease: 'inQuad' }).add(armR.rotation, { z: 1.9, duration: 260 }).then(); tip.getWorldPosition(wp); for (let k = 0; k < 8; k++) spark(wp, k % 2 ? 0xfff1a8 : 0xffffff, 0.8); }
       await tl().add(armR.rotation, { z: armR.userData.rest, x: 0, duration: 500 }).then();
       break;
     }
     case 'bouclier': {
       const s = ex.shield; b.setEyes('angry');
-      await tl().add(armL.rotation, { z: -0.2, x: -1.5, y: 0.6, duration: 450, ease: 'outBack' }).add(bodyPivot.position, { y: [0, -0.15, 0], duration: 400 }, '<<').then();
-      await tl().add(s.rotation, { z: Math.PI * 2, duration: 900, ease: 'inOutQuad' }).then(); s.rotation.z = 0;
-      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, y: 0, duration: 500 }).then();
+      await tl().add(armL.rotation, { z: -2.0, duration: 450, ease: 'outBack' }).add(bodyPivot.position, { y: [0, -0.15, 0], duration: 400 }, '<<').then();
+      await tl().add(s.rotation, { z: [0, Math.PI * 2], duration: 900, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.35, 0], duration: 600, ease: 'outQuad' }, '<<').then(); s.rotation.z = 0;
+      await tl().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 500 }).then();
       break;
     }
     case 'chenilles': {
@@ -427,3 +458,18 @@ function refresh() {
 }
 
 buildUI();
+window.__check = () => {
+  const body = b.parts.body; const skull = head.children[0];
+  const inv1 = new THREE.Matrix4().copy(body.matrixWorld).invert(); const inv2 = new THREE.Matrix4().copy(skull.matrixWorld).invert();
+  const sdf = (p, hx, hy, hz, r) => { const q = new THREE.Vector3(Math.abs(p.x) - hx + r, Math.abs(p.y) - hy + r, Math.abs(p.z) - hz + r); return new THREE.Vector3(Math.max(q.x, 0), Math.max(q.y, 0), Math.max(q.z, 0)).length() + Math.min(Math.max(q.x, q.y, q.z), 0) - r; };
+  const out = {}; const v = new THREE.Vector3(); scene.updateMatrixWorld(true);
+  scene.traverse((m) => {
+    if (!m.isMesh || !m.visible || !m.userData.skin) return; let vis = true; m.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!vis) return;
+    if (m.material?.blending === THREE.AdditiveBlending) return; // la lumière du sabre, l'aura
+    const pos = m.geometry.attributes.position; let bad = 0; const step = Math.max(1, Math.floor(pos.count / 400));
+    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); const a = v.clone().applyMatrix4(inv1); const c = v.clone().applyMatrix4(inv2); if (sdf(a, 0.975, 0.875, 0.85, 0.5) < -0.04 || sdf(c, 1.175, 1.025, 1.0, 0.62) < -0.04) bad++; }
+    if (bad) { let n = m; while (n.parent && !n.parent.isScene && n.parent !== bodyPivot && n.parent !== head && n.parent !== armR && n.parent !== armL && n.parent !== b.root) n = n.parent; const k = (n.parent === head ? 'tête/' : n.parent === bodyPivot ? 'corps/' : n.parent === armR ? 'brasD/' : n.parent === armL ? 'brasG/' : '') + (m.geometry.type); out[k] = (out[k] || 0) + bad; }
+  });
+  return out;
+};
+window.__play = (skinId, sc) => { const btn = document.querySelector(`[data-skin="${skinId}"]`); btn.click(); if (sc) document.querySelector(`[data-scene="${sc}"]`).click(); };

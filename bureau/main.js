@@ -3,6 +3,14 @@
 // dans une fenêtre transparente, et ouvre FACTORAMA dans sa propre fenêtre quand on clique sur une notification.
 // Rien ne sort du bureau : l'application ne parle qu'au serveur FACTORAMA dont on lui donne l'adresse.
 const { app, BrowserWindow, ipcMain, Menu, Tray, screen, shell, nativeImage, powerMonitor } = require('electron');
+// Une erreur imprévue ne doit jamais afficher de fenêtre d'alerte devant le travail des créas.
+process.on('uncaughtException', (err) => { try { console.error('[Brio]', err); } catch { /* rien */ } });
+
+// Déplacer la fenêtre de Brio sans jamais planter : Electron refuse -0, NaN et les nombres à virgule.
+function placer(x, y) {
+  const n = (v) => { v = Math.round(Number(v)); return Number.isFinite(v) ? v | 0 : 0; };
+  try { if (brio && !brio.isDestroyed()) brio.setPosition(n(x), n(y)); } catch { /* position refusée : on ignore */ }
+}
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -48,7 +56,7 @@ function replacer() {
   const c2 = centreBrio(l);
   const p = dansEcran({ x: pt.x - c2.x, y: pt.y - c2.y }, l);
   conf.layout = l; conf.pos = p; save();
-  brio.setPosition(p.x, p.y);
+  placer(p.x, p.y);
   brio.webContents.send('brio:layout', l);
 }
 
@@ -136,7 +144,7 @@ function menu() {
     { label: 'Un petit numéro, Brio !', click: () => brio?.webContents.send('brio:action', 'numero') },
     { label: 'Fais un tour de l’écran', click: () => brio?.webContents.send('brio:action', 'vol') },
     { type: 'separator' },
-    { label: 'Ramener Brio en bas à gauche', click: () => { conf.pos = null; conf.layout = { h: 'gauche', v: 'bas' }; save(); const p = coinBasGauche(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); brio?.setPosition(p.x, p.y); brio?.webContents.send('brio:layout', conf.layout); } },
+    { label: 'Ramener Brio en bas à gauche', click: () => { conf.pos = null; conf.layout = { h: 'gauche', v: 'bas' }; save(); const p = coinBasGauche(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); placer(p.x, p.y); brio?.webContents.send('brio:layout', conf.layout); } },
     { label: brio?.isVisible() ? 'Cacher Brio' : 'Montrer Brio', click: () => { if (brio?.isVisible()) brio.hide(); else brio?.showInactive(); } },
     { label: 'Lancer Brio au démarrage de l’ordinateur', type: 'checkbox', checked: conf.demarrage, click: (i) => { conf.demarrage = i.checked; save(); demarrage(); } },
     { label: 'Adresse du serveur FACTORAMA…', click: ouvrirReglages },
@@ -155,7 +163,7 @@ ipcMain.on('brio:interactif', (e, on) => { if (deBrio(e)) brio.setIgnoreMouseEve
 ipcMain.on('brio:deplacer', (e, dx, dy) => {
   if (!deBrio(e)) return;
   const [x, y] = brio.getPosition();
-  brio.setPosition(Math.round(x + Number(dx || 0)), Math.round(y + Number(dy || 0)));
+  placer(Math.round(x + Number(dx || 0)), Math.round(y + Number(dy || 0)));
 });
 ipcMain.on('brio:fin-deplacement', (e) => { if (deBrio(e)) replacer(); });
 // Le vol : la fenêtre fait un tour de l'écran (courbe douce) et revient à sa place.
@@ -176,8 +184,8 @@ ipcMain.handle('brio:voler', async (e, ms) => {
       const seg = Math.min(pts.length - 2, Math.floor(k * (pts.length - 1))); const t = k * (pts.length - 1) - seg;
       const P = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
       const nx = cr(P(seg - 1)[0], P(seg)[0], P(seg + 1)[0], P(seg + 2)[0], t); const ny = cr(P(seg - 1)[1], P(seg)[1], P(seg + 1)[1], P(seg + 2)[1], t);
-      brio.setPosition(Math.round(nx), Math.round(ny));
-      if (k >= 1) { clearInterval(iv); brio.setPosition(x0, y0); res(); }
+      placer(Math.round(nx), Math.round(ny));
+      if (k >= 1) { clearInterval(iv); placer(x0, y0); res(); }
     }, 16);
   });
   enVol = false;
@@ -232,7 +240,7 @@ app.whenReady().then(() => {
   tray.on('click', () => ouvrirFactorama(''));
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
   demarrage();
-  screen.on('display-removed', () => { if (brio) { const [x, y] = brio.getPosition(); const p = dansEcran({ x, y }); brio.setPosition(p.x, p.y); } });
-  screen.on('display-metrics-changed', () => { if (brio && !conf.pos) { const p = coinBasGauche(); brio.setPosition(p.x, p.y); } });
+  screen.on('display-removed', () => { if (brio) { const [x, y] = brio.getPosition(); const p = dansEcran({ x, y }); placer(p.x, p.y); } });
+  screen.on('display-metrics-changed', () => { if (brio && !conf.pos) { const p = coinBasGauche(); placer(p.x, p.y); } });
   if (conf.server) creerBrio(); else ouvrirReglages();
 });
