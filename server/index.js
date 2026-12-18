@@ -191,6 +191,14 @@ route('POST', '/api/logout', (req, res) => {
 }, { public: true });
 
 route('GET', '/api/bootstrap', (req, res, { user }) => bootstrap(user));
+/** Brio sur le bureau (application compagnon) : juste le nécessaire, les notifications non lues. */
+route('GET', '/api/compagnon', (req, res, { user }) => {
+  const prefs = safeJson(user.prefs, {});
+  return {
+    me: { id: user.id, full_name: user.full_name, role: user.role, sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false },
+    notifications: all('SELECT id, brief_id, kind, body, link, created_at FROM notifications WHERE user_id = ? AND read = 0 ORDER BY created_at DESC LIMIT 30', user.id),
+  };
+});
 
 /* --- Profil et espace personnel --- */
 route('PATCH', '/api/me', async (req, res, { user }) => {

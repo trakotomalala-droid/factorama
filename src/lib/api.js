@@ -39,6 +39,7 @@ export const api = {
   login: (email, password) => post('/api/login', { email, password }),
   logout: () => post('/api/logout'),
   bootstrap: () => get('/api/bootstrap'),
+  compagnon: () => get('/api/compagnon'),
 
   updateMe: (b) => patch('/api/me', b),
   setPresence: (presence, note = '') => post('/api/me/presence', { presence, note }),

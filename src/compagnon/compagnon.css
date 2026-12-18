@@ -1,0 +1,61 @@
+/* Brio sur le bureau (/?compagnon) : fenêtre transparente, Brio en bas à gauche, bulles au-dessus. */
+html.compagnon, html.compagnon body { background: transparent !important; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html.compagnon body::before, html.compagnon body::after { display: none !important; }
+html.compagnon #root { height: 100%; }
+
+.cp-root { position: fixed; inset: 0; font-family: var(--font); color: #1C1A1D; }
+
+/* Brio */
+.cp-brio { position: absolute; left: 0; bottom: 0; width: 200px; height: 230px; pointer-events: none; }
+.cp-brio .brio3d-live.cp-live { left: 0 !important; bottom: 0 !important; width: 200px !important; height: 230px !important; transform: none !important; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .18)); }
+.cp-still { position: absolute; left: 44px; bottom: 10px; width: 112px; height: auto; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .2)); animation: cp-pop .5s cubic-bezier(.3, 1.6, .5, 1); }
+.cp-hit { pointer-events: auto; position: absolute; left: 52px; bottom: 12px; width: 96px; height: 118px; border-radius: 30px; cursor: grab; outline: none; touch-action: none; }
+.cp-hit:active { cursor: grabbing; }
+.cp-hit:focus-visible { box-shadow: 0 0 0 3px rgba(233, 71, 63, .5); }
+.cp-badge {
+  position: absolute; left: 124px; bottom: 112px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px;
+  background: #E9473F; color: #fff; font: 600 12.5px/24px var(--font); text-align: center; pointer-events: none;
+  box-shadow: 0 0 0 3px #fff, 0 4px 10px rgba(233, 71, 63, .45); animation: cp-badge 2.4s ease-in-out infinite;
+}
+
+/* Bulles */
+.cp-bubbles { z-index: 2; position: absolute; left: 24px; bottom: 168px; width: 330px; display: flex; flex-direction: column-reverse; gap: 8px; }
+.cp-bubble {
+  position: relative; background: rgba(255, 255, 255, .97); border-radius: 18px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(28, 26, 29, .18), 0 1px 3px rgba(28, 26, 29, .12); font-size: 13px; line-height: 1.45;
+  animation: cp-in .35s cubic-bezier(.2, 1.4, .4, 1); transform-origin: 20% 100%;
+}
+.cp-bubble:first-child::after { /* la petite pointe vers Brio */
+  content: ''; position: absolute; left: 70px; bottom: -7px; width: 16px; height: 16px; background: inherit; transform: rotate(45deg); border-radius: 3px;
+  box-shadow: 3px 3px 4px rgba(28, 26, 29, .06);
+}
+.cp-say { display: flex; flex-direction: column; gap: 10px; cursor: default; }
+.cp-say > span { font-weight: 500; }
+.cp-toast { padding: 4px 34px 4px 4px; }
+.cp-toast.hot { box-shadow: 0 0 0 2px #E9473F, 0 10px 30px rgba(233, 71, 63, .3); }
+.cp-panel { padding: 12px 10px 10px; }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 8px; font-size: 13px; }
+.cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.cp-item {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent;
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.cp-item:hover { background: rgba(233, 71, 63, .08); }
+.cp-ico { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #F3F1F2; color: #1C1A1D; }
+.hot .cp-ico, .cp-item.hot .cp-ico { background: #E9473F; color: #fff; }
+.cp-txt { display: flex; flex-direction: column; min-width: 0; }
+.cp-txt > span { font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.cp-txt time { font-size: 11.5px; color: #8A858C; }
+.cp-x { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: #8A858C; display: grid; place-items: center; cursor: pointer; }
+.cp-head .cp-x { position: static; }
+.cp-x:hover { background: #F3F1F2; color: #1C1A1D; }
+.cp-actions { display: flex; gap: 6px; padding: 8px 4px 0; flex-wrap: wrap; }
+.cp-btn { border: 1px solid #DDD8DC; background: #fff; color: #1C1A1D; border-radius: 999px; padding: 7px 14px; font: 500 12.5px var(--font); cursor: pointer; align-self: flex-start; }
+.cp-btn:hover { border-color: #1C1A1D; }
+.cp-btn.dark { background: #1C1A1D; border-color: #1C1A1D; color: #fff; }
+.cp-btn.dark:hover { background: #E9473F; border-color: #E9473F; }
+
+@keyframes cp-in { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes cp-pop { from { transform: translateY(30px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cp-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .cp-bubble, .cp-still, .cp-badge { animation: none; } }

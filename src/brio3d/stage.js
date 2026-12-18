@@ -30,7 +30,7 @@ function pose(b, mood) {
 /* =========================================================================================
  * La mascotte vivante
  * ========================================================================================= */
-export function createLive(canvas, { onReady } = {}) {
+export function createLive(canvas, { onReady, calm = false } = {}) {
   const renderer = makeRenderer({ canvas, alpha: true, shadow: true });
   renderer.setPixelRatio(DPR());
   const scene = buildScene(renderer, { shadow: true });
@@ -257,6 +257,8 @@ export function createLive(canvas, { onReady } = {}) {
     raf = requestAnimationFrame(loop);
     if (document.hidden) return;
     const t = (performance.now() - t0) / 1000;
+    // Brio sur le bureau (calm) : au repos, 24 images par seconde suffisent et laissent la machine aux logiciels de création.
+    if (calm && !busy && performance.now() - moved > 1600 && t - last < 1 / 24) return;
     last = t;
     // Il suit la souris seulement pendant qu'elle bouge, puis regarde de nouveau devant lui.
     const follow = !asleep && !busy && performance.now() - moved < 1600;

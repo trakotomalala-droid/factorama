@@ -8,7 +8,7 @@ import BriefDrawer from './components/BriefDrawer.jsx';
 import CardView from './components/CardView.jsx';
 import BrioLife from './components/BrioLife.jsx';
 import Trafic from './views/Trafic.jsx';
-import Notifications from './components/Notifications.jsx';
+import Notifications, { openNotif } from './components/Notifications.jsx';
 import { Confetti, Skeleton } from './components/ui.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import Tour from './components/Tour.jsx';
@@ -181,6 +181,24 @@ export default function App() {
     startTour: () => { setOpenId(null); setCardId(null); setShowNotifs(false); setTour(true); },
     cardId,
   }), [me, data, people, clientName, reload, view, prefs, showToast, cardId]);
+
+  // Brio sur le bureau : un clic sur une de ses notifications ouvre FACTORAMA avec « #notif=… » (ou « #ouvrir=vue »).
+  const ctxRef = useRef(ctx); ctxRef.current = ctx;
+  useEffect(() => {
+    if (phase !== 'app') return undefined;
+    const handle = () => {
+      const m = window.location.hash.match(/^#(notif|ouvrir)=([\w:-]+)$/);
+      if (!m) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      const c = ctxRef.current;
+      if (m[1] === 'ouvrir') { if (m[2] === 'notifs') setShowNotifs(true); else c.go(m[2]); return; }
+      const n = c.data.notifications.find((x) => x.id === m[2]);
+      if (n) openNotif(n, c); else setShowNotifs(true);
+    };
+    handle();
+    window.addEventListener('hashchange', handle);
+    return () => window.removeEventListener('hashchange', handle);
+  }, [phase, data.me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (phase === 'loading') return (
     <div className="shell" aria-busy="true" aria-label="Chargement de FACTORAMA">

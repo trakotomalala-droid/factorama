@@ -67,6 +67,19 @@ Plus rapide : copiez le raccourci `FACTORAMA (pour les postes du bureau)` du dos
 > en dessous (par exemple `http://192.168.1.20:8080`). Pour qu'elle ne change jamais, demandez à la personne qui gère la
 > box Internet de « réserver l'adresse IP » du serveur : c'est un réglage de 2 minutes dans la box.
 
+### Brio sur le bureau (conseillé pour les créas)
+
+Brio peut rester en permanence en bas à gauche de l'écran, par-dessus Illustrator, InDesign ou Photoshop :
+il annonce les nouveaux briefs, les messages et les notifications, et un clic ouvre FACTORAMA au bon endroit.
+
+1. Prenez le bon dossier : `Brio-Mac-AppleSilicon` (Mac avec puce M1, M2, M3…), `Brio-Mac-Intel` (Mac avec
+   processeur Intel) ou `Brio-Windows`. Pour savoir sur Mac : menu Pomme > À propos de ce Mac.
+2. Double-cliquez sur `INSTALLER-BRIO` (Mac : la première fois, clic droit > Ouvrir).
+3. Tapez l'adresse de FACTORAMA (la même que dans le navigateur), puis connectez-vous.
+
+Brio se lance ensuite tout seul au démarrage. Clic droit sur lui pour le menu (le ramener en bas à gauche, le cacher,
+quitter). Les applications se fabriquent avec `npm install` puis `npm run paquets` dans le dossier `bureau/`.
+
 ## Étape 7. Au quotidien : rien à faire
 
 FACTORAMA démarre tout seul avec l'ordinateur serveur. Dans `C:\FACTORAMA`, quatre boutons si besoin :
