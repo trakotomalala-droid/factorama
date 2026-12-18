@@ -143,6 +143,7 @@ function menu() {
     { label: 'Pong contre Brio', click: () => ouvrirFactorama('#ouvrir=pong') },
     { label: 'Un petit numéro, Brio !', click: () => brio?.webContents.send('brio:action', 'numero') },
     { label: 'Fais un tour de l’écran', click: () => brio?.webContents.send('brio:action', 'vol') },
+    { label: 'Montre-moi ta tenue', click: () => brio?.webContents.send('brio:action', 'geste') },
     { label: 'Va te promener', click: () => brio?.webContents.send('brio:action', 'promenade') },
     { label: 'Nos souvenirs', click: () => brio?.webContents.send('brio:action', 'souvenirs') },
     { type: 'separator' },

@@ -8,6 +8,7 @@
 import { animate, createTimeline, stagger } from 'animejs';
 import { THREE, buildBrio, buildScene, makeRenderer } from './model.js';
 import { createEffects, cup, grip, plug, table } from './props.js';
+import { SKINS } from './tenues.js';
 
 export const MOOD_EYES = { neutre: 'round', accueil: 'happy', succes: 'star', erreur: 'x', attente: 'sleepy', notification: 'round', 'brief-oral': 'happy' };
 const DPR = () => Math.min(2, window.devicePixelRatio || 1);
@@ -96,6 +97,12 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
   function cleanup() {
     temp.splice(0).forEach((f) => { try { f(); } catch { /* rien */ } });
     ticks.clear(); screen = null; eyes.visible = true; E.jets(false); reset(300);
+    const ex = b.extra || {}; // les pièces de la tenue reprennent leur place si un geste a été interrompu
+    if (ex.saber) ex.saber.userData.blade.scale.set(1, 1, 1);
+    if (ex.hand) { if (ex.hand.userData.rest) ex.hand.rotation.copy(ex.hand.userData.rest); ex.hand.userData.twirl.rotation.set(0, 0, 0); }
+    if (ex.shieldRest) { ex.shield.position.copy(ex.shieldRest.p); ex.shield.rotation.copy(ex.shieldRest.r); }
+    if (ex.kunai) ex.kunai.rotation.set(0, 0, 0);
+    if (ex.setPower) ex.setPower(0.45);
     D.forEach((d) => { d.v = 0; });
   }
   const arms = (l, r, ms, ease = 'inOutSine') => [
@@ -538,6 +545,62 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     await wait(ms);
   };
 
+  /* ---------- v2.5 : les tenues (validées par Toky) et leur geste signature ---------- */
+  let skin = SKINS[0]; let undoSkin = () => {};
+  const wear = (id) => {
+    const s = SKINS.find((x) => x.id === id) || SKINS[0]; if (s === skin) return;
+    cleanup(); undoSkin(); b.extra = {}; undoSkin = s.build(b) || (() => {}); skin = s;
+    if (b.extra.hand) b.extra.hand.userData.rest = b.extra.hand.rotation.clone();
+    if (s.id !== 'classique') b.setOutfit(''); // une tenue remplace le bonnet ou les lunettes du jour
+  };
+  M.geste = async () => {
+    const ex = b.extra || {};
+    switch (skin.geste) {
+      case 'sabre': {
+        const blade = ex.saber.userData.blade; const hand = ex.hand; const T = hand.userData.twirl; b.setEyes('angry');
+        ticks.add(() => { blade.scale.x = blade.scale.z = 1 + (Math.random() - 0.5) * 0.15; });
+        await done(createTimeline().add(blade.scale, { y: [0.05, 1], duration: 380, ease: 'outBack' }).add(hand.rotation, { x: Math.PI / 2, z: 0.1, duration: 300 }, '<<').add(armL.rotation, { z: -1.6, x: 0, duration: 450, ease: 'outBack' }, '<<'));
+        await done(createTimeline().add(b.root.rotation, { y: [-0.35, -0.35 + Math.PI * 4], duration: 1500, ease: 'inOutQuad' }).add(bodyPivot.position, { y: [0, 0.45, 0, 0.3, 0], duration: 1500, ease: 'outQuad' }, '<<'));
+        await done(createTimeline().add(T.rotation, { y: [0, Math.PI * 4], duration: 1300, ease: 'inOutSine' })); T.rotation.y = 0;
+        await done(createTimeline().add(armL.rotation, { z: -0.95, x: -0.75, duration: 420, ease: 'outBack' }).add(bodyPivot.rotation, { y: [0, 0.35], duration: 420 }, '<<'));
+        await wait(700);
+        await done(createTimeline().add(armL.rotation, { z: armL.userData.rest, x: 0, duration: 600 }).add(bodyPivot.rotation, { y: 0, duration: 600 }, '<<').add(hand.rotation, { x: hand.userData.rest.x, z: hand.userData.rest.z, duration: 600 }, '<<'));
+        break;
+      }
+      case 'magie': {
+        const tip = ex.wand.userData.tip; const wp = new THREE.Vector3(); b.setEyes('happy');
+        await done(createTimeline().add(armL.rotation, { z: -1.6, x: -0.5, duration: 450 }));
+        for (let i = 0; i < 3; i++) { await done(createTimeline().add(armL.rotation, { z: -1.2, duration: 180, ease: 'inQuad' }).add(armL.rotation, { z: -1.6, duration: 260 })); tip.getWorldPosition(wp); E.spark(wp, i % 2 ? 0xfff1a8 : 0xffffff, 8); FX.sparkle('or'); }
+        break;
+      }
+      case 'bouclier': {
+        const sh = ex.shield; b.setEyes('angry');
+        await done(createTimeline().add(armR.rotation, { x: -1.3, z: -0.05, duration: 500, ease: 'outBack' }).add(sh.position, { x: 0.18, y: -1.12, z: 0.18, duration: 500 }, '<<').add(sh.rotation, { x: Math.PI / 2, y: 0, duration: 500 }, '<<').add(bodyPivot.position, { y: [0, -0.12, 0], duration: 400 }, '<<'));
+        await done(createTimeline().add(sh.rotation, { z: [0, Math.PI * 2], duration: 900, ease: 'inOutQuad' })); sh.rotation.z = 0;
+        await wait(500);
+        break;
+      }
+      case 'chenilles': {
+        await done(createTimeline().add(b.root.position, { x: 1.6, duration: 1200, ease: 'inOutQuad' }).add(head.rotation, { z: -0.15, duration: 400 }).add(b.root.position, { x: -1.4, duration: 1800, ease: 'inOutQuad' }).add(head.rotation, { z: 0.1, duration: 400 }).add(b.root.position, { x: 0, duration: 900 }).add(head.rotation, { z: 0, duration: 300 }));
+        break;
+      }
+      case 'aura': {
+        b.setEyes('angry'); const wp = new THREE.Vector3();
+        ticks.add(() => { bodyPivot.position.x = (Math.random() - 0.5) * 0.05; if (Math.random() < 0.3) { wp.set(b.root.position.x + (Math.random() - 0.5) * 2.4, Math.random(), (Math.random() - 0.5) * 1.5); E.spark(wp, 0xffd84a, 1); } });
+        await done(createTimeline().add(armL.rotation, { z: -0.6, x: -0.3, duration: 400 }).add(armR.rotation, { z: 0.6, x: -0.3, duration: 400 }, '<<').add(bodyPivot.position, { y: -0.15, duration: 400 }, '<<').add({ k: 0.45 }, { k: 1.2, duration: 600, onUpdate: (a) => ex.setPower(a.targets[0].k) }, '<<'));
+        await wait(2000);
+        break;
+      }
+      case 'ninja': {
+        b.setEyes('squint');
+        await done(createTimeline().add(bodyPivot.position, { y: -0.2, duration: 250 }).add(b.root.position, { x: 1.8, y: [0, 1.2, 0], duration: 420, ease: 'outQuad' }).add(b.root.rotation, { y: [-0.35, Math.PI * 2 - 0.35], duration: 420 }, '<<').add(bodyPivot.position, { y: 0, duration: 200 }).add(armL.rotation, { z: -1.9, x: -0.4, duration: 220 }).add(ex.kunai.rotation, { y: Math.PI * 4, duration: 600 }).add(b.root.position, { x: 0, y: [0, 1.0, 0], duration: 420 }));
+        b.root.position.y = 0;
+        break;
+      }
+      default: await M.wave();
+    }
+  };
+
   const IDLE = { 'idle-wave': 'wave', 'idle-jump': 'jump', 'idle-spin': 'spin', 'idle-look': 'look', 'idle-wiggle': 'wiggle' };
   const MOOD_MOVE = { accueil: 'wave', succes: 'jump', erreur: 'shake', notification: 'bounce', 'brief-oral': 'wave' };
 
@@ -562,7 +625,7 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
     const dt = Math.min(0.05, Math.max(0, t - prev)); prev = t;
     // Brio sur le bureau (calm) : au repos, 24 images par seconde suffisent et laissent la machine aux logiciels de création.
     if (calm && !busy && !fxCount && !E.busy && performance.now() - moved > 1600 && t - last < 1 / 24) return;
-    ticks.forEach((f) => f(t, dt)); E.tick(t, dt);
+    ticks.forEach((f) => f(t, dt)); E.tick(t, dt); b.extra?.tick?.(t, dt);
     if (screen) for (const d of D) if (d.inside) { const v = screen(d, t); d.v += (v - d.v) * 0.25; }
     dots.update();
     last = t;
@@ -595,7 +658,11 @@ export function createLive(canvas, { onReady, calm = false } = {}) {
       if (on === asleep) return; asleep = on;
       if (on) { b.setEyes('closed'); animate(bodyPivot.scale, { y: 0.96, duration: 900 }); } else { b.setEyes('round'); animate(bodyPivot.scale, { y: 1, duration: 500, ease: 'outElastic(1, .5)' }); run(M.surprise); }
     },
+    /** v2.5 : la tenue choisie dans Mon espace ('classique', 'sombre', 'capitaine', 'guerrier', 'ninja', 'sorcier', 'compacteur'). */
+    setSkin(id) { try { wear(id || 'classique'); } catch (e) { console.warn('Tenue de Brio', e); } },
+    get skin() { return skin.id; },
     setOutfit(o) {
+      if (skin.id !== 'classique') o = '';
       const was = b.outfit; if (was === (o || '')) return;
       b.setOutfit(o);
       const g = outfits[o]; if (g) { g.scale.setScalar(0.01); animate(g.scale, { x: 1, y: 1, z: 1, duration: 700, ease: 'outElastic(1, .55)' }); }

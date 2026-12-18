@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { AVATAR_COLORS, MONTHS, PRESENCE, ROLE_LABEL } from '../lib/constants.js';
 import { BadgeRow } from '../components/Social.jsx';
 import BrioSouvenirs from '../components/BrioSouvenirs.jsx';
-import { CHARS, LEVELS, UNLOCKS } from '../lib/brioPerso.js';
+import { CHARS, LEVELS, TENUES, UNLOCKS } from '../lib/brioPerso.js';
 
 /** Les couleurs d'accent proposées (le rouge Facto d'abord). */
 const ACCENTS = [['#E9473F', 'Rouge Facto'], ['#FF7A1A', 'Orange'], ['#F5B700', 'Or'], ['#22C55E', 'Vert néon'], ['#14B8A6', 'Turquoise'], ['#3B82F6', 'Bleu électrique'], ['#8B5CF6', 'Violet'], ['#EC4899', 'Rose']];
@@ -119,6 +119,11 @@ export default function Profile() {
                   <Field label="Son caractère" htmlFor="b-char">
                     <select id="b-char" className="input" value={prefs.brio_char || 'joueur'} onChange={(e) => setPref('brio_char', e.target.value)}>
                       {Object.entries(CHARS).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Sa tenue" htmlFor="b-skin">
+                    <select id="b-skin" className="input" value={prefs.brio_skin || 'classique'} onChange={(e) => setPref('brio_skin', e.target.value)}>
+                      {TENUES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
                     </select>
                   </Field>
                   <Field label="Son accessoire" htmlFor="b-acc">

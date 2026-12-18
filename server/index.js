@@ -214,7 +214,7 @@ route('GET', '/api/compagnon', (req, res, { user }) => {
     me: {
       id: user.id, full_name: user.full_name, role: user.role, birth_date: user.birth_date || '', sounds: prefs.sounds !== false, brio3d: prefs.brio3d !== false, gags: prefs.brio_gags !== false,
       // v2.5 : la voix de Brio (séparée des sons de travail), son niveau d'animation, « ne pas déranger », son petit nom, son caractère, son accessoire.
-      voice: prefs.brio_voice !== false, level: prefs.brio_level || 'normal', dnd: prefs.brio_dnd !== false, nick: prefs.brio_name || '', char: prefs.brio_char || 'joueur', acc: prefs.brio_acc || '', mem: prefs.brio_mem || {},
+      voice: prefs.brio_voice !== false, level: prefs.brio_level || 'normal', dnd: prefs.brio_dnd !== false, nick: prefs.brio_name || '', char: prefs.brio_char || 'joueur', acc: prefs.brio_acc || '', skin: prefs.brio_skin || 'classique', mem: prefs.brio_mem || {},
     },
     notifications, chats: chatList,
     total: notifications.length + chatList.reduce((a, c) => a + c.count, 0),

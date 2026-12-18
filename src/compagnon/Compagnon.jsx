@@ -274,6 +274,7 @@ export default function Compagnon() {
     else if (a === 'numero') playGag(bag.current());
     else if (a === 'vol') fly();
     else if (a === 'promenade') gesture('walk');
+    else if (a === 'geste') gesture('geste');
     else if (a === 'souvenirs') { setChess(null); setPanel('souvenirs'); }
     else if (a === 'voix' || a.startsWith?.('niveau:') || a === 'dnd') {
       const c = confRef.current;
@@ -416,7 +417,7 @@ export default function Compagnon() {
 
       <div className="cp-brio">
         {on3d
-          ? <BrioLive3D className="cp-live" mood={shownMood} pulse={pulse} outfit={outfit} asleep={asleep} ctlRef={ctl} calm onFail={() => setFail3d(true)} />
+          ? <BrioLive3D className="cp-live" mood={shownMood} pulse={pulse} outfit={outfit} skin={data.me?.skin || 'classique'} asleep={asleep} ctlRef={ctl} calm onFail={() => setFail3d(true)} />
           : <img key={`${shownMood}-${pulse}`} className="cp-still" src={`./brio/brio-${shownMood}.svg`} alt="" />}
         {!on3d && <span className={`cp-body mascot-btn ${gag ? `gag gag-${gag}` : ''}`}><span className="brio-body"><BrioOverlay gag={asleep ? '' : gag} outfit={outfit} /></span></span>}
         {asleep && !on3d && <span className="cp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}

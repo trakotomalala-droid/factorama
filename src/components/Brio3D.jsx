@@ -28,7 +28,7 @@ export function useBrio3D() {
 }
 
 /** La mascotte vivante. ctl reçoit la télécommande (setMood, play, setAsleep, setOutfit, poke). */
-export function BrioLive3D({ mood, pulse, outfit, asleep, onFail, ctlRef, calm = false, className = '' }) {
+export function BrioLive3D({ mood, pulse, outfit, skin = 'classique', asleep, onFail, ctlRef, calm = false, className = '' }) {
   const cv = useRef(null);
   const live = useRef(null);
   const [ready, setReady] = useState(false);
@@ -41,7 +41,8 @@ export function BrioLive3D({ mood, pulse, outfit, asleep, onFail, ctlRef, calm =
     return () => { off = true; live.current?.dispose(); live.current = null; if (ctlRef) ctlRef.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ready) live.current?.setMood(mood); }, [mood, pulse, ready]);
-  useEffect(() => { if (ready) live.current?.setOutfit(outfit); }, [outfit, ready]);
+  useEffect(() => { if (ready) live.current?.setSkin(skin); }, [skin, ready]);
+  useEffect(() => { if (ready) live.current?.setOutfit(outfit); }, [outfit, skin, ready]);
   useEffect(() => { if (ready) live.current?.setAsleep(!!asleep); }, [asleep, ready]);
   return <canvas ref={cv} className={`brio3d-live ${className} ${ready ? 'on' : ''}`} aria-hidden="true" />;
 }

@@ -45,6 +45,12 @@ export const CHARS = {
   },
 };
 
+/** Les tenues de Brio (v2.5, validées par Toky d'après ses images). Hommages « inspirés de », sans logo ni nom de marque. */
+export const TENUES = [
+  ['classique', 'Brio classique'], ['sombre', 'Seigneur sombre (sabre rouge)'], ['capitaine', 'Capitaine bouclier'], ['guerrier', 'Super guerrier doré'],
+  ['ninja', 'Ninja du village'], ['sorcier', 'Apprenti sorcier'], ['compacteur', 'Petit compacteur'],
+];
+
 /** Les accessoires gagnés : un tous les 25 briefs livrés. */
 export const UNLOCKS = [
   [25, 'lunettes', 'Lunettes de soleil'],
@@ -70,6 +76,7 @@ export function brioConf(src = {}, fromPrefs = true) {
     nick: String(g('brio_name', 'nick') || '').slice(0, 16),
     char: CHARS[char] ? char : 'joueur',
     acc: g('brio_acc', 'acc') || '',
+    skin: g('brio_skin', 'skin') || 'classique',
     mem: g('brio_mem', 'mem') || {},
   };
 }
@@ -150,7 +157,7 @@ export function pickIdle(conf) {
   const base = POOL[conf.level] || POOL.normal;
   const likes = CHARS[conf.char]?.likes || [];
   const t = tic(conf.mem);
-  const bag = [...base, ...likes, ...likes, ...(t ? [t, t, t] : [])];
+  const bag = [...base, ...likes, ...likes, ...(t ? [t, t, t] : []), ...(conf.skin && conf.skin !== 'classique' ? ['geste', 'geste'] : [])];
   return bag[Math.floor(Math.random() * bag.length)];
 }
 

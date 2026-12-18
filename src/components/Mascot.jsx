@@ -448,7 +448,7 @@ export default function Mascot({ view, event, shift }) {
         >
           <span className="brio-body">
             {use3d
-              ? <BrioLive3D ctlRef={ctl} mood={shownMood} pulse={play2} outfit={outfit} asleep={asleep} onFail={() => setFail3d(true)} />
+              ? <BrioLive3D ctlRef={ctl} mood={shownMood} pulse={play2} outfit={outfit} skin={conf.skin} asleep={asleep} onFail={() => setFail3d(true)} />
               : <BrioLive key={`${shownMood}-${play2}`} className="brio-img enter" mood={shownMood} outfit={outfit} gag={asleep ? '' : gag} alt={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
             {use3d && <span className="brio-img brio3d-box" role="img" aria-label={`${NAME}, ${shownMood.replace('-', ' ')}`} />}
             {!use3d && <BrioOverlay gag={asleep ? '' : gag} outfit={outfit} />}
